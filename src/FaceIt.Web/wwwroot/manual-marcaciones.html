@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cómo marcar asistencia · Endevour FaceIt</title>
+    <link rel="icon" href="icon-192.png">
+    <link rel="stylesheet" href="app.css">
+    <script src="manual-marcaciones.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="frame topbar-inner">
+            <div class="brand">
+                <img src="icon-192.png" width="40" height="40" alt="">
+                <span><strong>Endevour FaceIt</strong><small>Reloj checador · KeorSoft</small></span>
+            </div>
+            <a class="button chip" href="/">Volver al reloj</a>
+        </div>
+    </header>
+    <main class="frame main-content">
+        <header class="page-heading">
+            <h1>Cómo marcar asistencia</h1>
+            <p>En el reloj de tu negocio, elige <strong>Marcar entrada</strong> al comenzar tu turno o <strong>Marcar salida</strong> al terminar.</p>
+        </header>
+        <div class="station-grid manual-grid">
+            <section class="card manual-help" aria-labelledby="manual-methods">
+                <h2 id="manual-methods">Pasos para marcar</h2>
+                <details open>
+                    <summary>Con contraseña</summary>
+                    <ol>
+                        <li>Selecciona tu nombre en la lista de usuarios.</li>
+                        <li>Escribe tu contraseña y pulsa <strong>Confirmar marcación</strong>.</li>
+                        <li>Verifica que el reloj muestre tu nombre y la hora registrada.</li>
+                    </ol>
+                </details>
+                <details>
+                    <summary>Con reconocimiento facial</summary>
+                    <ol>
+                        <li>Si tu rostro ya está registrado, pulsa <strong>Iniciar con rostro</strong> y permite el acceso a la cámara si te lo pide.</li>
+                        <li>Colócate frente a la cámara, con buena luz y una sola persona dentro de la guía.</li>
+                        <li>Espera el mensaje con tu nombre y hora. El reloj marca automáticamente cuando te reconoce.</li>
+                    </ol>
+                </details>
+                <details>
+                    <summary>Si no puedes marcar</summary>
+                    <p>Si la cámara falla o la opción de rostro no aparece, usa tu contraseña. Si tu nombre no está en la lista o necesitas corregir una marcación, avisa al administrador.</p>
+                </details>
+            </section>
+            <section class="card form-stack" data-practice hidden>
+                <h2>Practica una marcación</h2>
+                <p class="muted">La práctica simula el reloj sin activar la cámara ni guardar asistencia.</p>
+                <div class="toolbar" role="group" aria-label="Movimiento de práctica">
+                    <button class="button primary" type="button" data-practice-movement="Entrada" aria-pressed="false">Marcar entrada</button>
+                    <button class="button secondary" type="button" data-practice-movement="Salida" aria-pressed="false">Marcar salida</button>
+                </div>
+                <div class="toolbar" role="group" aria-label="Método de identificación" data-practice-methods hidden>
+                    <button class="button chip" type="button" data-practice-method="password" aria-pressed="false">Contraseña</button>
+                    <button class="button chip" type="button" data-practice-method="face" aria-pressed="false">Iniciar con rostro</button>
+                </div>
+                <p class="manual-result" data-practice-status role="status" aria-atomic="true">Elige entrada o salida para comenzar.</p>
+                <div class="toolbar">
+                    <button class="button primary" type="button" data-practice-confirm hidden>Confirmar marcación</button>
+                    <button class="button chip" type="button" data-practice-reset hidden>Volver a practicar</button>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

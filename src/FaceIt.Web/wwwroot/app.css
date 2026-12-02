@@ -83,6 +83,13 @@ button { font:inherit; }
 .punch-actions { display:grid; gap:.6rem; inline-size:100%; margin-block:.6rem 1rem; }
 .station-admin { display:flex; justify-content:flex-end; margin-block-start:1rem; }
 .station-feedback { min-block-size:1.4em; color:var(--ink); font-weight:600; }
+.manual-grid { align-items:start; max-inline-size:60rem; }
+.manual-help details { border-block-start:1px solid var(--line); padding-block:.2rem; }
+.manual-help summary { min-block-size:2.75rem; padding-block:.6rem; color:var(--link); font-weight:650; cursor:pointer; }
+.manual-help ol,.manual-help details p { margin-block:.3rem .85rem; }
+.manual-help ol { padding-inline-start:1.5rem; }
+.manual-help li + li { margin-block-start:.35rem; }
+.manual-result { background:var(--soft); border-radius:.45rem; padding:.65rem .8rem; }
 .action { min-block-size:3.75rem; justify-content:flex-start; text-align:start; font-size:1.05rem; padding-inline:1rem; }
 .action span { font-size:1.25rem; }
 .login-art { min-block-size:25rem; justify-content:center; padding:clamp(1.4rem,4vw,2.5rem); }
