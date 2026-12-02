@@ -125,14 +125,6 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
         return normalized;
     }
 
-    public static string BusinessSlug(string text)
-    {
-        var normalized = Normalize(text);
-        if (!SlugPattern().IsMatch(normalized) || normalized == PlatformSlug)
-            throw new WebRuleException("Ingresa un código de negocio de 2 a 48 caracteres con letras, números o guiones.");
-        return normalized;
-    }
-
     public static string Name(string text)
     {
         var value = text.Trim();
@@ -151,9 +143,6 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
 
     [GeneratedRegex("^[a-z0-9][a-z0-9_.-]{1,31}$")]
     private static partial Regex UsernamePattern();
-
-    [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,47}$")]
-    private static partial Regex SlugPattern();
 }
 
 public sealed class FaceItCookieEvents(Accounts accounts) : CookieAuthenticationEvents

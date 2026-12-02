@@ -138,7 +138,7 @@ public static class Endpoints
         BusinessEnrollment enrollment, CancellationToken ct)
     {
         var form = await context.Request.ReadFormAsync(ct);
-        var business = new Business { Slug = Accounts.BusinessSlug(Field(form, "slug")), Name = Accounts.Name(Field(form, "name")),
+        var business = new Business { Slug = BusinessEnrollment.NewId(), Name = Accounts.Name(Field(form, "name")),
             TimeZoneId = Accounts.TimeZoneId(Field(form, "timeZone")), LicensedThrough = LicenseDate(form) };
         enrollment.Configure(business, business.Name, Field(form, "businessPassword"));
         db.Businesses.Add(business);
@@ -147,8 +147,8 @@ public static class Endpoints
         var password = Field(form, "password");
         if (managerName.Length != 0 || username.Length != 0 || password.Length != 0)
             db.Accounts.Add(accounts.CreateAccount(business, username, managerName, password, WebRole.Manager));
-        await db.SaveChangesAsync(ct);
-        return Success(context, "/negocios", "Negocio creado.");
+        await enrollment.SaveNewBusiness(business, ct);
+        return Success(context, "/negocios", $"Negocio creado. NegocioId {BusinessEnrollment.DisplayId(business.Slug)}.");
     }
 
     private static async Task<IResult> BusinessEnrollmentUpdate(HttpContext context, FaceItDb db,

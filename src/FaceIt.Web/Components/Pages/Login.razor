@@ -36,7 +36,7 @@
             <form class="form-stack" action="/api/v1/session/station/link" method="post">
                 <AntiforgeryToken />
                 <label>Nombre único del negocio<input name="businessName" required maxlength="100" autocomplete="off" spellcheck="false" enterkeyhint="next" /></label>
-                <label>NegocioId<input name="businessId" required maxlength="48" autocomplete="section-station username"
+                <label>NegocioId<input name="businessId" required maxlength="48" placeholder="KS-8F2A9C4D" autocomplete="section-station username"
                        autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" /></label>
                 <label>NegocioPass<input name="businessPassword" type="password" required maxlength="128"
                        autocomplete="section-station current-password" enterkeyhint="go" /></label>

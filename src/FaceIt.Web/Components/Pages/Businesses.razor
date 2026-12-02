@@ -30,10 +30,11 @@
         }
         @foreach (var business in _businesses)
         {
+            var displayId = BusinessEnrollment.DisplayId(business.Slug);
             <article class="list-card admin-list-card business-card">
                 <span class="icon-badge"><UiIcon Name="building" /></span>
                 <div class="list-main">
-                    <strong>@business.Name</strong><small>NegocioId · @business.Slug</small>
+                    <strong>@business.Name</strong><small>NegocioId · @displayId</small>
                     @if (business.EnrollmentName is null) { <small>Vinculación pendiente</small> }
                     else if (business.EnrollmentName != business.Name) { <small>Vinculación · @business.EnrollmentName</small> }
                 </div>
@@ -42,7 +43,7 @@
                 <div class="toolbar admin-row-actions">
                     <a class="button chip" href="@($"/personal?businessId={business.Id}")"><UiIcon Name="people" />Gestionar personal<span class="sr-only"> de @business.Name</span></a>
                     <button class="button secondary" type="button" data-dialog-open="business-enrollment" data-id="@business.Id"
-                            data-name="@(business.EnrollmentName ?? business.Name)" data-code="@business.Slug">
+                            data-name="@(business.EnrollmentName ?? business.Name)" data-code="@displayId">
                         <UiIcon Name="lock" />Vinculación<span class="sr-only"> de @business.Name</span>
                     </button>
                     <button class="button secondary" type="button" data-dialog-open="business-license" data-id="@business.Id"
@@ -69,12 +70,12 @@
         <div class="admin-dialog-body form-stack">
             <fieldset class="admin-fieldset admin-fields">
                 <legend>Datos del negocio</legend>
-                <label>Nombre único del negocio<input name="name" required maxlength="100" autofocus /></label>
-                <label>NegocioId<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,47}" maxlength="48" placeholder="hotel-centro" autocapitalize="none" /></label>
+                <label class="full-field">Nombre único del negocio<input name="name" required maxlength="100" autofocus /></label>
                 <label class="full-field">NegocioPass<input name="businessPassword" type="password" required minlength="@Accounts.MinimumPasswordLength"
                     maxlength="128" autocomplete="section-station new-password" /></label>
                 <label>Zona horaria<input name="timeZone" required maxlength="100" value="America/Mexico_City" /></label>
                 <label>Vigente hasta<input type="date" name="licensedThrough" required /></label>
+                <small class="full-field">El NegocioId se genera al guardar y aparece en la ficha del negocio.</small>
             </fieldset>
             <details class="admin-related enrollment-manager">
                 <summary>Agregar gerente inicial (opcional)</summary>

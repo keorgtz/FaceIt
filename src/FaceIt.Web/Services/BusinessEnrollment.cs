@@ -2,13 +2,42 @@ using System.Text;
 using FaceIt.Web.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace FaceIt.Web.Services;
 
 public sealed class BusinessEnrollment(FaceItDb db, IPasswordHasher<Business> passwords)
 {
+    private const int IdAttempts = 8;
     private static readonly Business Dummy = new() { Name = "", Slug = "" };
     private static readonly string DummyHash = new PasswordHasher<Business>().HashPassword(Dummy, Guid.NewGuid().ToString());
+
+    public static string NewId() => $"ks-{Guid.NewGuid().ToString("N")[^8..]}";
+
+    public static string DisplayId(string id) => id.Length == 11 && id.StartsWith("ks-", StringComparison.Ordinal)
+        && id.AsSpan(3).IndexOfAnyExcept("0123456789abcdef") < 0 ? id.ToUpperInvariant() : id;
+
+    public async Task SaveNewBusiness(Business business, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateException error) when (error.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "IX_Businesses_Slug"
+            })
+            {
+                if (attempt == IdAttempts)
+                    throw new WebRuleException("No se pudo asignar un NegocioId único. Intenta guardar de nuevo.");
+                business.Slug = NewId();
+            }
+        }
+    }
 
     public async Task<Business?> Authenticate(string id, string name, string password, CancellationToken ct)
     {
