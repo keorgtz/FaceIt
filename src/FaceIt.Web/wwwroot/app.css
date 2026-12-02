@@ -91,6 +91,9 @@ button { font:inherit; }
 .login-art { min-block-size:25rem; justify-content:center; padding:clamp(1.4rem,4vw,2.5rem); }
 .login-art p { color:var(--link); }
 .login-form { display:grid; align-content:center; }
+.access-choice { justify-content:flex-start; gap:.75rem; padding:.75rem; text-align:start; }
+.access-choice > span:nth-child(2) { display:grid; gap:.14rem; flex:1; min-inline-size:0; }
+.access-choice small { font-weight:400; }
 .narrow { max-inline-size:43rem; }
 .form-stack { display:grid; gap:.85rem; }
 .form-stack label,.camera-select { display:grid; gap:.28rem; font-size:.92rem; color:var(--ink); font-weight:600; min-inline-size:0; }

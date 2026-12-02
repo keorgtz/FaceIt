@@ -1,20 +1,93 @@
 @page "/login"
+@page "/administrador"
+@page "/vincular"
 @attribute [AllowAnonymous]
-<PageTitle>Iniciar sesión · Endevour FaceIt</PageTitle>
+@using Microsoft.AspNetCore.Authentication
+@inject NavigationManager Navigation
+@inject IHttpContextAccessor Http
+
+<PageTitle>@Title · Endevour FaceIt</PageTitle>
 <div class="login-grid">
     <section class="card clock-card login-art">
         <h1>Control de asistencia</h1>
-        <p>Vincula este dispositivo con la cuenta de un administrador del negocio. Para gestionar todos los negocios, usa el código <strong>plataforma</strong>.</p>
+        <p>@Description</p>
         <ClockWaves />
     </section>
     <section class="card login-form">
-        <h2>Iniciar sesión</h2>
-        <form class="form-stack" action="/api/v1/session/login" method="post">
-            <AntiforgeryToken />
-            <label>Código de negocio<input name="business" required maxlength="48" autocapitalize="none" spellcheck="false" placeholder="Ej. hotel-centro" /></label>
-            <label>Usuario<input name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false" /></label>
-            <label>Contraseña<input name="password" type="password" autocomplete="current-password" required maxlength="128" /></label>
-            <button class="button primary" type="submit">Entrar</button>
-        </form>
+        <h2>@Title</h2>
+        @if (_mode == AccessMode.Platform)
+        {
+            <form class="form-stack" action="/api/v1/session/platform/login" method="post">
+                <AntiforgeryToken />
+                <label for="platform-username">Usuario
+                    <input id="platform-username" name="username" autocomplete="section-platform username" required maxlength="32"
+                           autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" />
+                </label>
+                <label for="platform-password">Contraseña
+                    <input id="platform-password" name="password" type="password" autocomplete="section-platform current-password"
+                           required maxlength="128" enterkeyhint="go" />
+                </label>
+                <button class="button primary" type="submit">Iniciar sesión</button>
+                <a class="subtle-link" href="/login">Volver a opciones de acceso</a>
+            </form>
+        }
+        else if (_mode == AccessMode.Station)
+        {
+            <form class="form-stack" action="/api/v1/session/station/link" method="post">
+                <AntiforgeryToken />
+                <label>Nombre único del negocio<input name="businessName" required maxlength="100" autocomplete="off" spellcheck="false" enterkeyhint="next" /></label>
+                <label>NegocioId<input name="businessId" required maxlength="48" autocomplete="section-station username"
+                       autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" /></label>
+                <label>NegocioPass<input name="businessPassword" type="password" required maxlength="128"
+                       autocomplete="section-station current-password" enterkeyhint="go" /></label>
+                <button class="button primary" type="submit">Vincular dispositivo</button>
+                <a class="subtle-link" href="/login">Volver a opciones de acceso</a>
+            </form>
+        }
+        else
+        {
+            <div class="form-stack">
+                <a class="button secondary access-choice" href="/vincular">
+                    <span class="icon-badge"><UiIcon Name="building" /></span>
+                    <span><strong>Dar de alta un negocio en este dispositivo</strong><small>Configura este equipo como reloj checador.</small></span>
+                    <UiIcon Name="next" />
+                </a>
+                <a class="button secondary access-choice" href="/administrador">
+                    <span class="icon-badge"><UiIcon Name="lock" /></span>
+                    <span><strong>Iniciar sesión como Administrador Total</strong><small>Gestiona negocios, vigencias y personal.</small></span>
+                    <UiIcon Name="next" />
+                </a>
+            </div>
+        }
     </section>
 </div>
+
+@code {
+    private enum AccessMode { Choices, Platform, Station }
+    private AccessMode _mode;
+    private string Title => _mode switch
+    {
+        AccessMode.Platform => "Administrador Total",
+        AccessMode.Station => "Dar de alta el reloj",
+        _ => "Elige cómo acceder"
+    };
+    private string Description => _mode switch
+    {
+        AccessMode.Platform => "Acceso para administrar todos los negocios de FaceIt.",
+        AccessMode.Station => "Usa los datos de vinculación que te proporcionó el Administrador Total.",
+        _ => "Vincula el reloj de un negocio o abre el panel general de FaceIt."
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var context = Http.HttpContext!;
+        _mode = context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch
+        {
+            "/administrador" => AccessMode.Platform,
+            "/vincular" => AccessMode.Station,
+            _ => AccessMode.Choices
+        };
+        if (_mode != AccessMode.Platform && (await context.AuthenticateAsync(StationSession.Scheme)).Succeeded)
+            Navigation.NavigateTo("/", forceLoad: true);
+    }
+}

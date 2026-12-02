@@ -12,26 +12,32 @@ namespace FaceIt.Web.Services;
 public class WebRuleException(string message) : Exception(message);
 
 public sealed record SessionAccount(int Id, int BusinessId, string Username, string Name, string BusinessName,
-    string BusinessSlug, string TimeZone, WebRole Role, int SessionVersion)
+    string BusinessSlug, string TimeZone, WebRole Role, int SessionVersion, string? StationDevice)
 {
-    public static SessionAccount From(Account account) => new(account.Id, account.BusinessId, account.Username,
-        account.DisplayName, account.Business.Name, account.Business.Slug, account.Business.TimeZoneId, account.Role, account.SessionVersion);
+    public static SessionAccount From(Account account, string? stationDevice = null) => new(account.Id, account.BusinessId, account.Username,
+        account.DisplayName, account.Business.Name, account.Business.Slug, account.Business.TimeZoneId, account.Role, account.SessionVersion, stationDevice);
 
     public static SessionAccount Read(ClaimsPrincipal user) => new(
         int.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!, CultureInfo.InvariantCulture),
         int.Parse(user.FindFirstValue("business_id")!, CultureInfo.InvariantCulture), user.FindFirstValue("username")!,
         user.Identity!.Name!, user.FindFirstValue("business_name")!, user.FindFirstValue("business_slug")!,
         user.FindFirstValue("time_zone")!, Enum.Parse<WebRole>(user.FindFirstValue(ClaimTypes.Role)!),
-        int.Parse(user.FindFirstValue("session_version")!, CultureInfo.InvariantCulture));
+        int.Parse(user.FindFirstValue("session_version")!, CultureInfo.InvariantCulture), user.FindFirstValue("manager_station"));
 
-    public ClaimsPrincipal Principal() => new(new ClaimsIdentity(
-    [
-        new(ClaimTypes.NameIdentifier, Id.ToString(CultureInfo.InvariantCulture)),
-        new(ClaimTypes.Name, Name), new(ClaimTypes.Role, Role.ToString()), new("username", Username),
-        new("business_id", BusinessId.ToString(CultureInfo.InvariantCulture)), new("business_name", BusinessName),
-        new("business_slug", BusinessSlug), new("time_zone", TimeZone),
-        new("session_version", SessionVersion.ToString(CultureInfo.InvariantCulture))
-    ], CookieAuthenticationDefaults.AuthenticationScheme));
+    public ClaimsPrincipal Principal()
+    {
+        var identity = new ClaimsIdentity(
+        [
+            new(ClaimTypes.NameIdentifier, Id.ToString(CultureInfo.InvariantCulture)),
+            new(ClaimTypes.Name, Name), new(ClaimTypes.Role, Role.ToString()), new("username", Username),
+            new("business_id", BusinessId.ToString(CultureInfo.InvariantCulture)), new("business_name", BusinessName),
+            new("business_slug", BusinessSlug), new("time_zone", TimeZone),
+            new("session_version", SessionVersion.ToString(CultureInfo.InvariantCulture))
+        ], CookieAuthenticationDefaults.AuthenticationScheme);
+        if (StationDevice is not null)
+            identity.AddClaim(new Claim("manager_station", StationDevice));
+        return new ClaimsPrincipal(identity);
+    }
 }
 
 public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passwords, TimeProvider clock)
@@ -55,6 +61,7 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
             return null;
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
+            // A password hash upgrade does not change the user's credentials.
             var oldHash = account.PasswordHash;
             var newHash = passwords.HashPassword(account, password);
             await db.Accounts.Where(x => x.Id == account.Id && x.PasswordHash == oldHash)
@@ -82,7 +89,7 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
         if (string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException("Configura Bootstrap__Password para crear el administrador inicial.");
         var business = new Business { Slug = PlatformSlug, Name = "KeorSoft", IsPlatform = true, FaceEnabled = false };
-        db.Accounts.Add(CreateAccount(business, config["Bootstrap:Username"] ?? "admin", "Administrador de plataforma",
+        db.Accounts.Add(CreateAccount(business, config["Bootstrap:Username"] ?? "admin", "Administrador Total",
             password, WebRole.PlatformAdmin));
         await db.SaveChangesAsync(ct);
     }
@@ -96,11 +103,15 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
 
     public string HashPassword(Account account, string password)
     {
-        if (password.Length < MinimumPasswordLength || password.Length > 128 || string.IsNullOrWhiteSpace(password))
-            throw new WebRuleException($"La contraseña debe tener entre {MinimumPasswordLength} y 128 caracteres.");
+        ValidatePassword(password);
         return passwords.HashPassword(account, password);
     }
 
+    public static void ValidatePassword(string password)
+    {
+        if (password.Length < MinimumPasswordLength || password.Length > 128 || string.IsNullOrWhiteSpace(password))
+            throw new WebRuleException($"La contraseña debe tener entre {MinimumPasswordLength} y 128 caracteres.");
+    }
     public bool Verify(Account account, string password) => password.Length <= 128 &&
         passwords.VerifyHashedPassword(account, account.PasswordHash, password) != PasswordVerificationResult.Failed;
 
@@ -151,16 +162,31 @@ public sealed class FaceItCookieEvents(Accounts accounts) : CookieAuthentication
     {
         var session = SessionAccount.Read(context.Principal!);
         var account = await accounts.SessionMember(session.Id, session.BusinessId, session.SessionVersion, context.HttpContext.RequestAborted);
-        if (account is null || account.Role is not (WebRole.PlatformAdmin or WebRole.BusinessAdmin))
+        var allowed = account?.Role switch
+        {
+            WebRole.PlatformAdmin => account.Business.IsPlatform,
+            WebRole.Manager => await HasMatchingStation(context.HttpContext, session),
+            _ => false
+        };
+        if (!allowed)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return;
         }
-        var fresh = SessionAccount.From(account);
+        var fresh = SessionAccount.From(account!, session.StationDevice);
         if (fresh != session)
         {
             context.ReplacePrincipal(fresh.Principal());
         }
+    }
+
+    private static async Task<bool> HasMatchingStation(HttpContext context, SessionAccount session)
+    {
+        var ticket = await context.AuthenticateAsync(StationSession.Scheme);
+        if (ticket.Principal is null || session.StationDevice is null)
+            return false;
+        var station = StationSession.Read(ticket.Principal);
+        return station.BusinessId == session.BusinessId && station.Device == session.StationDevice;
     }
 }

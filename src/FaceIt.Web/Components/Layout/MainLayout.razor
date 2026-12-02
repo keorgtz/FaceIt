@@ -7,7 +7,7 @@
     <div class="frame topbar-inner">
         <a class="brand" href="@(IsPlatform ? "/negocios" : IsAdministrator ? "/personal" : "/")">
             <img src="/icon-192.png" alt="" width="40" height="40" />
-            <span><strong>Endevour FaceIt</strong><small>@(IsAdministrator ? "Panel administrativo" : "Reloj checador · KeorSoft")</small></span>
+            <span><strong>Endevour FaceIt</strong><small>@(IsPlatform ? "Administración general" : IsAdministrator ? "Panel del negocio" : "Reloj checador · KeorSoft")</small></span>
         </a>
         <div class="toolbar admin-session-actions">
             @if (Http.HttpContext?.User.Identity?.AuthenticationType != StationSession.Scheme)
@@ -70,7 +70,7 @@
     ];
 
     private bool IsPlatform => Http.HttpContext?.User.IsInRole(nameof(WebRole.PlatformAdmin)) == true;
-    private bool IsAdministrator => IsPlatform || Http.HttpContext?.User.IsInRole(nameof(WebRole.BusinessAdmin)) == true;
+    private bool IsAdministrator => IsPlatform || Http.HttpContext?.User.IsInRole(nameof(WebRole.Manager)) == true;
 
     private string? ActivePage(string tab)
     {

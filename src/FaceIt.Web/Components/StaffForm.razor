@@ -8,8 +8,8 @@
             <label>Usuario<input name="username" value="@Person?.Username" required minlength="2" maxlength="32" spellcheck="false" autocapitalize="none" /></label>
             <label>Rol
                 <select name="role">
-                    <option value="@nameof(WebRole.Employee)" selected="@(Person?.Role != WebRole.BusinessAdmin)">Empleado</option>
-                    <option value="@nameof(WebRole.BusinessAdmin)" selected="@(Person?.Role == WebRole.BusinessAdmin)">Administrador</option>
+                    <option value="@nameof(WebRole.Employee)" selected="@(Person?.Role != WebRole.Manager)">Empleado</option>
+                    <option value="@nameof(WebRole.Manager)" selected="@(Person?.Role == WebRole.Manager)">Gerente</option>
                 </select>
             </label>
             <label class="full-field">@(Person is null ? "Contraseña inicial" : "Nueva contraseña")

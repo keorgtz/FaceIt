@@ -22,7 +22,7 @@ public sealed class Attendance(FaceItDb db, TimeProvider clock, Accounts account
     public static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-MX");
     public static readonly ModeChoice[] Movements = [new("Entradas y salidas", null), new("Solo entradas", PunchKind.Entry), new("Solo salidas", PunchKind.Exit)];
 
-    public async Task<Punch> Record(SessionAccount actor, PunchKind kind, PunchMethod method, Guid requestId,
+    public async Task<Punch> Record(StationSession station, SessionAccount actor, PunchKind kind, PunchMethod method, Guid requestId,
         byte[]? expectedTemplate, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -36,6 +36,8 @@ public sealed class Attendance(FaceItDb db, TimeProvider clock, Accounts account
             throw new WebRuleException("Tu sesión cambió. Vuelve a iniciar sesión.");
         if (!accounts.CanUse(current.Business))
             throw new WebRuleException("El negocio no tiene una licencia vigente.");
+        if (station.BusinessId != current.BusinessId || station.EnrollmentVersion != current.Business.EnrollmentVersion)
+            throw new WebRuleException("El reloj perdió la vinculación. Vuelve a vincular el dispositivo.");
         if (method == PunchMethod.Face && (!current.Business.FaceEnabled || current.ProtectedFace is null ||
             expectedTemplate is null || !current.ProtectedFace.AsSpan().SequenceEqual(expectedTemplate)))
             throw new WebRuleException("El registro facial cambió. Intenta de nuevo.");
@@ -55,6 +57,7 @@ public sealed class Attendance(FaceItDb db, TimeProvider clock, Accounts account
         var punch = new Punch { BusinessId = actor.BusinessId, AccountId = actor.Id, Kind = kind, Method = method,
             RequestId = requestId, OccurredUtc = clock.GetUtcNow().UtcDateTime };
         db.Punches.Add(punch);
+        db.AuditUserId = actor.Id;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await Invalidate(actor.BusinessId, CancellationToken.None);

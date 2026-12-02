@@ -47,7 +47,7 @@
             <article class="list-card admin-list-card @(person.Id == _edit?.Id ? "selected" : "")">
                 <span class="icon-badge"><UiIcon Name="person" /></span>
                 <div class="list-main"><strong>@person.Name</strong><small>@person.Username</small></div>
-                <div class="list-data"><small>Rol</small><span>@(person.Role == WebRole.BusinessAdmin ? "Administrador" : "Empleado")</span></div>
+                <div class="list-data"><small>Rol</small><span>@(person.Role == WebRole.Manager ? "Gerente" : "Empleado")</span></div>
                 <div class="list-data"><small>Rostro</small><span>@(person.Face ? "Registrado" : "Pendiente")</span></div>
                 <span class="badge @(person.Active ? "badge-active" : "badge-muted")">@(person.Active ? "Activo" : "Inactivo")</span>
                 <a class="button secondary" href="@EditLink(person.Id)" data-edit-staff="@person.Id"><UiIcon Name="edit" />Editar<span class="sr-only"> @person.Name</span></a>
@@ -56,7 +56,7 @@
     </div>
 </section>
 
-<AdminDialog Id="staff-create" Title="Nuevo usuario" Description="Agrega un empleado o administrador del negocio." Icon="person">
+<AdminDialog Id="staff-create" Title="Nuevo usuario" Description="Agrega un gerente o empleado del negocio." Icon="person">
     <StaffForm Action="@Scoped("/api/v1/staff/save")" />
 </AdminDialog>
 @if (_edit is { } selected)

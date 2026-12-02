@@ -32,11 +32,19 @@
         {
             <article class="list-card admin-list-card business-card">
                 <span class="icon-badge"><UiIcon Name="building" /></span>
-                <div class="list-main"><strong>@business.Name</strong><small>@business.Slug</small></div>
+                <div class="list-main">
+                    <strong>@business.Name</strong><small>NegocioId · @business.Slug</small>
+                    @if (business.EnrollmentName is null) { <small>Vinculación pendiente</small> }
+                    else if (business.EnrollmentName != business.Name) { <small>Vinculación · @business.EnrollmentName</small> }
+                </div>
                 <div class="list-data"><small>Vigente hasta</small><span>@(business.LicensedThrough?.ToString("dd/MM/yyyy") ?? "Por asignar")</span></div>
                 <span class="badge @LicenseBadge(business)">@LicenseStatus(business)</span>
                 <div class="toolbar admin-row-actions">
                     <a class="button chip" href="@($"/personal?businessId={business.Id}")"><UiIcon Name="people" />Gestionar personal<span class="sr-only"> de @business.Name</span></a>
+                    <button class="button secondary" type="button" data-dialog-open="business-enrollment" data-id="@business.Id"
+                            data-name="@(business.EnrollmentName ?? business.Name)" data-code="@business.Slug">
+                        <UiIcon Name="lock" />Vinculación<span class="sr-only"> de @business.Name</span>
+                    </button>
                     <button class="button secondary" type="button" data-dialog-open="business-license" data-id="@business.Id"
                             data-record="@business.Name" data-through="@business.LicensedThrough?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">
                         <UiIcon Name="edit" />Vigencia<span class="sr-only"> de @business.Name</span>
@@ -55,25 +63,48 @@
     </div>
 </section>
 
-<AdminDialog Id="business-create" Title="Nuevo negocio" Icon="building" Description="Configura la vigencia y la cuenta que administrará el negocio.">
+<AdminDialog Id="business-create" Title="Nuevo negocio" Icon="building" Description="Define los datos que se usarán para vincular los dispositivos.">
     <form action="/api/v1/business/create" method="post" data-admin-form>
         <AntiforgeryToken />
         <div class="admin-dialog-body form-stack">
             <fieldset class="admin-fieldset admin-fields">
                 <legend>Datos del negocio</legend>
-                <label>Nombre del negocio<input name="name" required maxlength="100" autofocus /></label>
-                <label>Código de acceso<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,47}" maxlength="48" placeholder="hotel-centro" autocapitalize="none" /></label>
+                <label>Nombre único del negocio<input name="name" required maxlength="100" autofocus /></label>
+                <label>NegocioId<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,47}" maxlength="48" placeholder="hotel-centro" autocapitalize="none" /></label>
+                <label class="full-field">NegocioPass<input name="businessPassword" type="password" required minlength="@Accounts.MinimumPasswordLength"
+                    maxlength="128" autocomplete="section-station new-password" /></label>
                 <label>Zona horaria<input name="timeZone" required maxlength="100" value="America/Mexico_City" /></label>
                 <label>Vigente hasta<input type="date" name="licensedThrough" required /></label>
             </fieldset>
-            <fieldset class="admin-fieldset admin-fields">
-                <legend>Administrador inicial</legend>
-                <label class="full-field">Nombre completo<input name="administrator" required maxlength="100" /></label>
-                <label>Usuario<input name="username" required minlength="2" maxlength="32" autocomplete="off" /></label>
-                <label>Contraseña<input name="password" type="password" required minlength="@Accounts.MinimumPasswordLength" maxlength="128" autocomplete="new-password" /></label>
-            </fieldset>
+            <details class="admin-related enrollment-manager">
+                <summary>Agregar gerente inicial (opcional)</summary>
+                <fieldset class="admin-fieldset admin-fields">
+                    <legend>Cuenta del gerente</legend>
+                    <label class="full-field">Nombre completo<input name="administrator" maxlength="100" /></label>
+                    <label>Usuario<input name="username" minlength="2" maxlength="32" autocomplete="off" /></label>
+                    <label>Contraseña<input name="password" type="password" minlength="@Accounts.MinimumPasswordLength" maxlength="128"
+                           autocomplete="section-manager new-password" /></label>
+                </fieldset>
+            </details>
         </div>
         <DialogActions Label="Crear negocio" Icon="add" />
+    </form>
+</AdminDialog>
+
+<AdminDialog Id="business-enrollment" Title="Credenciales de vinculación" Icon="lock" Class="admin-dialog-small">
+    <form action="/api/v1/business/enrollment" method="post" data-admin-form>
+        <AntiforgeryToken />
+        <input type="hidden" name="id" data-dialog-value="id" />
+        <div class="admin-dialog-body form-stack">
+            <p class="muted">NegocioId · <strong data-dialog-text="code"></strong></p>
+            <label>Nombre único del negocio<input name="businessName" data-dialog-value="name" maxlength="100" required autofocus /></label>
+            <label>NegocioPass
+                <input name="businessPassword" type="password" minlength="@Accounts.MinimumPasswordLength" maxlength="128"
+                       autocomplete="section-station new-password" aria-describedby="enrollment-help" />
+            </label>
+            <small id="enrollment-help">Asigna una clave para la primera vinculación. Si ya hay una, deja el campo vacío para conservarla. Al cambiar la clave o el nombre único, los relojes deberán vincularse de nuevo.</small>
+        </div>
+        <DialogActions Label="Guardar credenciales" />
     </form>
 </AdminDialog>
 

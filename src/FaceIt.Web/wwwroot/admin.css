@@ -249,6 +249,9 @@ dialog.admin-dialog-small { inline-size:min(33rem,calc(100% - 1.5rem)); }
   border-block-start:1px solid var(--line);
 }
 .admin-dialog-actions .toolbar { justify-content:flex-end; }
+.enrollment-manager { display:block; }
+.enrollment-manager summary { cursor:pointer; color:var(--link); font-weight:650; }
+.enrollment-manager[open] summary { margin-block-end:.6rem; }
 .admin-form-error { margin:0 0 .55rem; font-size:.9rem; color:var(--error); }
 .admin-danger-outline {
   color:var(--error);

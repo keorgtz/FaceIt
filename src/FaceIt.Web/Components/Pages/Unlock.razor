@@ -3,13 +3,14 @@
 @inject IHttpContextAccessor Http
 @inject FaceItDb Db
 
-<PageTitle>Panel administrativo · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Panel administrativo</h1><p>@_businessName</p></header>
+<PageTitle>Acceso de gerente · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Acceso de gerente</h1><p>@_businessName</p></header>
 <section class="card narrow">
     <form class="form-stack" method="post" action="/api/v1/session/unlock">
         <AntiforgeryToken />
-        <label>Usuario<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" autofocus /></label>
-        <label>Contraseña<input type="password" name="password" required maxlength="128" autocomplete="current-password" /></label>
+        <label>Usuario<input name="username" required maxlength="32" autocomplete="section-manager username"
+            autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" autofocus /></label>
+        <label>Contraseña<input type="password" name="password" required maxlength="128" autocomplete="section-manager current-password" enterkeyhint="go" /></label>
         <div class="toolbar">
             <button class="button primary" type="submit">Desbloquear</button>
             <a class="button secondary" href="/">Volver al reloj</a>

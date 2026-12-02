@@ -26,11 +26,13 @@ builder.Services.AddDataProtection().SetApplicationName("Endevour.FaceIt.Web").P
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FaceRecognition>();
 builder.Services.AddScoped<Accounts>();
+builder.Services.AddScoped<BusinessEnrollment>();
 builder.Services.AddScoped<Attendance>();
 builder.Services.AddScoped<AttemptLimits>();
 builder.Services.AddScoped<FaceItCookieEvents>();
 builder.Services.AddScoped<StationCookieEvents>();
 builder.Services.AddScoped<IPasswordHasher<Account>, PasswordHasher<Account>>();
+builder.Services.AddScoped<IPasswordHasher<Business>, PasswordHasher<Business>>();
 builder.Services.AddAuthentication("FaceIt").AddPolicyScheme("FaceIt", null, options =>
 {
     options.ForwardDefaultSelector = context => context.Request.Path.Value?.TrimEnd('/') is "" ||
@@ -38,7 +40,7 @@ builder.Services.AddAuthentication("FaceIt").AddPolicyScheme("FaceIt", null, opt
         ? StationSession.Scheme : CookieAuthenticationDefaults.AuthenticationScheme;
 }).AddCookie(options =>
 {
-    options.Cookie.Name = production ? "__Host-FaceIt.Admin" : "FaceIt.Dev.Admin";
+    options.Cookie.Name = production ? "__Host-FaceIt.AdminV2" : "FaceIt.Dev.AdminV2";
     options.Cookie.Path = "/";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
@@ -50,7 +52,7 @@ builder.Services.AddAuthentication("FaceIt").AddPolicyScheme("FaceIt", null, opt
     options.EventsType = typeof(FaceItCookieEvents);
 }).AddCookie(StationSession.Scheme, options =>
 {
-    options.Cookie.Name = production ? "__Host-FaceIt.Station" : "FaceIt.Dev.Station";
+    options.Cookie.Name = production ? "__Host-FaceIt.StationV2" : "FaceIt.Dev.StationV2";
     options.Cookie.Path = "/";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
@@ -62,8 +64,8 @@ builder.Services.AddAuthentication("FaceIt").AddPolicyScheme("FaceIt", null, opt
     options.EventsType = typeof(StationCookieEvents);
 });
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Accounts.AdminPolicy, policy => policy.RequireRole(nameof(WebRole.PlatformAdmin), nameof(WebRole.BusinessAdmin)))
-    .AddPolicy(Accounts.ManagePolicy, policy => policy.RequireRole(WebRole.BusinessAdmin.ToString()))
+    .AddPolicy(Accounts.AdminPolicy, policy => policy.RequireRole(nameof(WebRole.PlatformAdmin), nameof(WebRole.Manager)))
+    .AddPolicy(Accounts.ManagePolicy, policy => policy.RequireRole(WebRole.Manager.ToString()))
     .AddPolicy(Accounts.PlatformPolicy, policy => policy.RequireRole(WebRole.PlatformAdmin.ToString()))
     .AddPolicy(StationSession.Policy, policy => policy.AddAuthenticationSchemes(StationSession.Scheme).RequireAuthenticatedUser());
 builder.Services.AddAntiforgery(options =>
