@@ -5,12 +5,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>Endevour FaceIt Web</Product>
     <Company>KeorSoft</Company>
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Pwa/ServiceWorker.js" LogicalName="FaceIt.Web.ServiceWorker.js" />
     <ProjectReference Include="../FaceIt.Application/FaceIt.Application.csproj" />
     <Compile Include="../FaceIt.Infrastructure/AttendanceReportExporter.cs" Link="Services/AttendanceReportExporter.cs" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />

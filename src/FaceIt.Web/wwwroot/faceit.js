@@ -283,5 +283,39 @@ addEventListener("pageshow", event => { if (event.persisted) location.reload(); 
 for (const form of document.querySelectorAll("form[data-confirm]"))
   form.addEventListener("submit", event => { if (!confirm(form.dataset.confirm)) event.preventDefault(); });
 
-if ("serviceWorker" in navigator && window.isSecureContext)
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  const workers = navigator.serviceWorker;
+  let controller = workers.controller;
+  let registration;
+  let updatePending = false;
+  let formEdited = false;
+
+  function applyUpdate() {
+    if (!updatePending || document.hidden || !navigator.onLine || formEdited || feedback?.textContent ||
+      document.querySelector("dialog[open]") || [...document.querySelectorAll("video")].some(video => video.srcObject))
+      return false;
+    location.reload();
+    return true;
+  }
+
+  function checkForUpdate() {
+    if (!applyUpdate() && !document.hidden && navigator.onLine)
+      registration?.update().catch(() => {});
+  }
+
+  document.addEventListener("input", event => {
+    if (event.target.form && !event.target.closest("dialog")) formEdited = true;
+  });
+  document.addEventListener("submit", event => {
+    if (!event.target.closest("dialog")) formEdited = true;
+  });
+  workers.addEventListener("controllerchange", () => {
+    if (controller && workers.controller) updatePending = true;
+    controller = workers.controller;
+    applyUpdate();
+  });
+  workers.register("/sw.js", { updateViaCache: "none" }).then(value => { registration = value; }).catch(() => {});
+  document.addEventListener("visibilitychange", checkForUpdate);
+  addEventListener("online", checkForUpdate);
+  setInterval(checkForUpdate, 60000);
+}

@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 
@@ -113,16 +112,16 @@ app.Use(async (context, next) =>
     response["X-Content-Type-Options"] = "nosniff";
     response["Referrer-Policy"] = "same-origin";
     if (!Path.HasExtension(context.Request.Path.Value) || context.Request.Path.StartsWithSegments("/api") ||
-        context.Request.Path == "/sw.js" || context.Request.Path == "/manifest.webmanifest")
+        context.Request.Path == "/sw.js")
         response.CacheControl = "no-store";
     await next();
 });
-var staticTypes = new FileExtensionContentTypeProvider();
-staticTypes.Mappings[".webmanifest"] = "application/manifest+json";
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticTypes });
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+app.MapStaticAssets();
+var serviceWorker = ServiceWorker.BuildScript();
+app.MapGet("/sw.js", () => Results.Text(serviceWorker, "text/javascript; charset=utf-8"));
 app.MapFaceIt();
 app.MapRazorComponents<App>();
 await app.RunAsync();

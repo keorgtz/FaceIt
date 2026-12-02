@@ -1,0 +1,5 @@
+name: faceit-web
+
+include:
+  - path: compose.web.yaml
+    env_file: .env.web

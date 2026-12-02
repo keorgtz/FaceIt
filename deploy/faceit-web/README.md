@@ -11,7 +11,7 @@ PWA con Blazor, ASP.NET Core, PostgreSQL y Redis. La marcación y el reconocimie
 
 ## Despliegue en Ubuntu
 
-El stack usa Docker Compose, Nginx Proxy Manager y Cloudflare Tunnel, con la red externa `proxy` de AegiTasks y AegiFitness. El contenedor de aplicación y los modelos se publican para Linux amd64.
+El stack usa Docker Compose 2.20 o posterior, Nginx Proxy Manager y Cloudflare Tunnel, con la red externa `proxy` de AegiTasks y AegiFitness. El contenedor de aplicación y los modelos se publican para Linux amd64. Compose lee `.env.web` automáticamente desde la raíz del proyecto.
 
 Desde la raíz del proyecto:
 
@@ -24,9 +24,9 @@ docker network inspect proxy
 Configura el hostname público en `FACEIT_HOST`. Usa `openssl rand -hex 32` para generar un valor distinto para cada uno de estos secretos: `FACEIT_POSTGRES_PASSWORD`, `FACEIT_REDIS_PASSWORD` y `FACEIT_BOOTSTRAP_PASSWORD`.
 
 ~~~bash
-docker compose --env-file .env.web -f compose.web.yaml up --build -d
-docker compose --env-file .env.web -f compose.web.yaml ps -a
-docker compose --env-file .env.web -f compose.web.yaml logs migrate
+docker compose up -d --build
+docker compose ps -a
+docker compose logs migrate
 ~~~
 
 El servicio `migrate` aplica las migraciones de EF Core y crea el administrador inicial cuando la plataforma está vacía. Es normal que termine como `Exited (0)`. Para iniciar sesión usa el código de negocio `plataforma` y el usuario `FACEIT_BOOTSTRAP_USER`, por defecto `admin`. Cambia su contraseña en **Mi cuenta**. Las contraseñas aceptan desde cuatro caracteres, incluidas las de cuatro dígitos.
@@ -42,9 +42,11 @@ La red privada usa `10.217.71.0/24`. Si esa subred ya está ocupada, configura `
 
 ### Actualizaciones y respaldo
 
-Al actualizar desde la versión 0.1, cambia `FACEIT_VERSION` a `0.2.0` en el `.env.web` existente y ejecuta el mismo comando de despliegue. La migración conserva usuarios, plantillas y registros. Entra con el código `plataforma` y asigna una fecha de vigencia a cada negocio existente antes de volver a vincular sus dispositivos.
+Actualiza el código en el mismo directorio y ejecuta `docker compose up -d --build` con tu `.env.web` existente. Compose conserva el proyecto `faceit-web` y sus volúmenes. El servicio `migrate` aplica las migraciones pendientes antes de iniciar la aplicación. Si vienes de la versión 0.1, entra con el código `plataforma` y asigna vigencia a los negocios existentes antes de volver a vincular sus dispositivos.
 
-Conserva los volúmenes `postgres`, `redis` y `keys`. Respalda PostgreSQL y `keys` juntos. Las claves permiten leer las plantillas faciales y requieren el mismo control de acceso que el respaldo. Actualiza `FACEIT_VERSION` junto con `FaceIt.Web.csproj` al crear una versión nueva. El servicio de migraciones aplica los cambios pendientes durante la actualización.
+Los dispositivos comprueban la versión al abrir FaceIt, volver a la ventana o recuperar la conexión. Las ventanas activas también comprueban si hay cambios cada minuto. La PWA descarta sus cachés anteriores y recarga la pantalla cuando está libre. Si hay un formulario editado, la actualización visual se aplica al navegar o guardar. Conserva la regla de Cloudflare que omite la caché para el dominio.
+
+Respalda PostgreSQL y el volumen `keys` juntos. Las claves permiten leer las plantillas faciales y requieren el mismo control de acceso que el respaldo.
 
 ~~~bash
 dotnet tool restore

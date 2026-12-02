@@ -1,7 +1,8 @@
 name: faceit-web
 
 x-app: &app
-  image: endevour-faceit-web:${FACEIT_VERSION:-0.2.0}
+  image: endevour-faceit-web:local
+  pull_policy: build
   platform: linux/amd64
   build:
     context: .
