@@ -17,7 +17,7 @@ public sealed record StaffRow(int Id, string Username, string Name, WebRole Role
 public sealed record ScheduleRow(StaffRow Staff, IReadOnlyList<AttendanceTimelineDay> Days);
 public sealed record Overview(int People, int Entries, int Exits);
 
-public sealed class Attendance(FaceItDb db, TimeProvider clock, IDistributedCache cache, ILogger<Attendance> log)
+public sealed class Attendance(FaceItDb db, TimeProvider clock, Accounts accounts, IDistributedCache cache, ILogger<Attendance> log)
 {
     public static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-MX");
     public static readonly ModeChoice[] Movements = [new("Entradas y salidas", null), new("Solo entradas", PunchKind.Entry), new("Solo salidas", PunchKind.Exit)];
@@ -27,11 +27,15 @@ public sealed class Attendance(FaceItDb db, TimeProvider clock, IDistributedCach
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"Businesses\" WHERE \"Id\" = {actor.BusinessId} FOR SHARE", ct);
+        await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT 1 FROM \"Accounts\" WHERE \"BusinessId\" = {actor.BusinessId} AND \"Id\" = {actor.Id} FOR UPDATE", ct);
         var current = await db.Accounts.AsNoTracking().Include(x => x.Business).SingleOrDefaultAsync(x =>
             x.BusinessId == actor.BusinessId && x.Id == actor.Id, ct);
         if (current is not { IsActive: true, Business.IsActive: true } || current.SessionVersion != actor.SessionVersion)
             throw new WebRuleException("Tu sesión cambió. Vuelve a iniciar sesión.");
+        if (!accounts.CanUse(current.Business))
+            throw new WebRuleException("El negocio no tiene una licencia vigente.");
         if (method == PunchMethod.Face && (!current.Business.FaceEnabled || current.ProtectedFace is null ||
             expectedTemplate is null || !current.ProtectedFace.AsSpan().SequenceEqual(expectedTemplate)))
             throw new WebRuleException("El registro facial cambió. Intenta de nuevo.");

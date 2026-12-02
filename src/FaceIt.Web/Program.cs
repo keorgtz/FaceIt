@@ -30,23 +30,43 @@ builder.Services.AddScoped<Accounts>();
 builder.Services.AddScoped<Attendance>();
 builder.Services.AddScoped<AttemptLimits>();
 builder.Services.AddScoped<FaceItCookieEvents>();
+builder.Services.AddScoped<StationCookieEvents>();
 builder.Services.AddScoped<IPasswordHasher<Account>, PasswordHasher<Account>>();
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+builder.Services.AddAuthentication("FaceIt").AddPolicyScheme("FaceIt", null, options =>
 {
-    options.Cookie.Name = production ? "__Host-FaceIt.Session" : "FaceIt.Dev.Session";
+    options.ForwardDefaultSelector = context => context.Request.Path.Value?.TrimEnd('/') is "" ||
+        string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/desbloquear", StringComparison.OrdinalIgnoreCase)
+        ? StationSession.Scheme : CookieAuthenticationDefaults.AuthenticationScheme;
+}).AddCookie(options =>
+{
+    options.Cookie.Name = production ? "__Host-FaceIt.Admin" : "FaceIt.Dev.Admin";
     options.Cookie.Path = "/";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.SecurePolicy = production ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
     options.ExpireTimeSpan = TimeSpan.FromHours(12);
-    options.LoginPath = "/login";
+    options.SlidingExpiration = false;
+    options.LoginPath = "/desbloquear";
     options.AccessDeniedPath = "/denegado";
     options.EventsType = typeof(FaceItCookieEvents);
+}).AddCookie(StationSession.Scheme, options =>
+{
+    options.Cookie.Name = production ? "__Host-FaceIt.Station" : "FaceIt.Dev.Station";
+    options.Cookie.Path = "/";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = production ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromDays(30);
+    options.SlidingExpiration = true;
+    options.LoginPath = "/login";
+    options.AccessDeniedPath = "/denegado";
+    options.EventsType = typeof(StationCookieEvents);
 });
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Accounts.BusinessPolicy, policy => policy.RequireRole(WebRole.BusinessAdmin.ToString(), WebRole.Employee.ToString()))
+    .AddPolicy(Accounts.AdminPolicy, policy => policy.RequireRole(nameof(WebRole.PlatformAdmin), nameof(WebRole.BusinessAdmin)))
     .AddPolicy(Accounts.ManagePolicy, policy => policy.RequireRole(WebRole.BusinessAdmin.ToString()))
-    .AddPolicy(Accounts.PlatformPolicy, policy => policy.RequireRole(WebRole.PlatformAdmin.ToString()));
+    .AddPolicy(Accounts.PlatformPolicy, policy => policy.RequireRole(WebRole.PlatformAdmin.ToString()))
+    .AddPolicy(StationSession.Policy, policy => policy.AddAuthenticationSchemes(StationSession.Scheme).RequireAuthenticatedUser());
 builder.Services.AddAntiforgery(options =>
 {
     options.Cookie.Name = production ? "__Host-FaceIt.Form" : "FaceIt.Dev.Form";

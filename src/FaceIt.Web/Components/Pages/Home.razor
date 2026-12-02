@@ -1,19 +1,20 @@
 @page "/"
 @attribute [Authorize]
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
 @inject IHttpContextAccessor Http
-@inject NavigationManager Navigation
 @inject FaceItDb Db
-@inject Attendance AttendanceService
+@inject TimeProvider Clock
 
 <PageTitle>Reloj checador · Endevour FaceIt</PageTitle>
-@if (_session is { } user)
+@if (_business is { } business)
 {
     <header class="page-heading">
         <h1>Control de asistencia</h1>
-        <p>@user.BusinessName · @user.Name</p>
+        <p>@business.Name</p>
     </header>
     <div class="station-grid">
-        <section class="card clock-card" data-clock="@user.TimeZone" aria-label="Hora local del negocio">
+        <section class="card clock-card" data-clock="@business.TimeZoneId" aria-label="Hora local del negocio">
             <span class="clock-label">◷ <span>Hora local</span></span>
             <div class="clock-reading">
                 <div class="clock-digits"><time data-hours>@_local.ToString("HH:mm")</time><span data-seconds>@_local.ToString(":ss")</span></div>
@@ -23,29 +24,14 @@
         </section>
         <section class="card punch-card">
             <h2>Registrar asistencia</h2>
-            <p class="muted">@(_face ? "Identifícate con tu contraseña o con la cámara." : "Confirma tu contraseña para registrar un movimiento.")</p>
-            @if (_latest is { } last)
-            {
-                <p class="badge">Último movimiento · @Attendance.Kind(last.Kind) · @Attendance.Local(last.OccurredUtc, user.TimeZone).ToString("dd/MM HH:mm")</p>
-            }
             <div class="punch-actions">
                 <button class="button primary action" type="button" data-punch="entry"><span aria-hidden="true">↪</span>Marcar entrada</button>
                 <button class="button secondary action" type="button" data-punch="exit"><span aria-hidden="true">↩</span>Marcar salida</button>
             </div>
-            @if (_faceEnabled && !_face)
-            {
-                <a class="subtle-link" href="/rostro">Registrar mi rostro para usar la cámara</a>
-            }
+            <p class="station-feedback compact" role="status" data-station-feedback></p>
         </section>
     </div>
-    @if (_summary is { } counts)
-    {
-        <div class="summary-grid" aria-label="Resumen de hoy">
-            <article class="card metric"><span>Personal activo</span><strong>@counts.People</strong></article>
-            <article class="card metric"><span>Entradas de hoy</span><strong>@counts.Entries</strong></article>
-            <article class="card metric"><span>Salidas de hoy</span><strong>@counts.Exits</strong></article>
-        </div>
-    }
+    <div class="station-admin"><a class="button chip" href="/desbloquear">Panel administrativo</a></div>
     <dialog id="punch-dialog" aria-labelledby="punch-title">
         <header class="dialog-header">
             <h1 id="punch-title">Registrar asistencia</h1>
@@ -54,50 +40,51 @@
         <form class="form-stack" action="/api/v1/punch" method="post" data-punch-form>
             <AntiforgeryToken />
             <input type="hidden" name="kind" />
-            <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
+            <input type="hidden" name="requestId" />
             <input type="hidden" name="method" value="password" />
-            @if (_face)
+            @if (business.FaceEnabled)
             {
                 <div class="toolbar" aria-label="Método de identificación">
                     <button type="button" class="button chip" data-punch-method="password" aria-pressed="true">Contraseña</button>
-                    <button type="button" class="button chip" data-punch-method="face" aria-pressed="false">Rostro</button>
+                    <button type="button" class="button chip" data-punch-method="face" aria-pressed="false">Iniciar con rostro</button>
                 </div>
-                <div hidden data-punch-face><CameraPanel Action="Marcar con rostro" /></div>
+                <div hidden data-punch-face><CameraPanel Automatic="true" /></div>
             }
             <div class="form-stack" data-punch-password>
-                <label>Contraseña<input type="password" name="password" autocomplete="current-password" required maxlength="128" autofocus /></label>
+                <label>Usuario
+                    <select name="username" required autofocus>
+                        <option value="">Selecciona tu usuario</option>
+                        @foreach (var person in _people)
+                        {
+                            <option value="@person.Username">@person.DisplayName · @person.Username</option>
+                        }
+                    </select>
+                </label>
+                <label>Contraseña<input type="password" name="password" autocomplete="off" required maxlength="128" /></label>
                 <button type="submit" class="button primary">Confirmar marcación</button>
+                <p class="compact" role="status" data-password-status></p>
             </div>
         </form>
     </dialog>
 }
 
 @code {
-    private SessionAccount? _session;
-    private Punch? _latest;
-    private Overview? _summary;
-    private bool _face;
-    private bool _faceEnabled;
+    private Business? _business;
+    private StationPerson[] _people = [];
     private DateTime _local;
 
     protected override async Task OnInitializedAsync()
     {
         var context = Http.HttpContext!;
-        var user = SessionAccount.Read(context.User);
-        if (user.Role == WebRole.PlatformAdmin)
-        {
-            Navigation.NavigateTo("/negocios", forceLoad: true);
-            return;
-        }
-        _session = user;
+        var station = StationSession.Read(context.User);
+        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         var ct = context.RequestAborted;
-        var account = await Db.Accounts.AsNoTracking().Include(x => x.Business).SingleAsync(x => x.BusinessId == user.BusinessId && x.Id == user.Id, ct);
-        _faceEnabled = account.Business.FaceEnabled;
-        _face = _faceEnabled && account.ProtectedFace is not null;
-        _local = Attendance.Local(DateTime.UtcNow, user.TimeZone);
-        _latest = await Db.Punches.AsNoTracking().Where(x => x.BusinessId == user.BusinessId && x.AccountId == user.Id)
-            .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
-        if (user.Role == WebRole.BusinessAdmin)
-            _summary = await AttendanceService.GetOverview(user.BusinessId, user.TimeZone, ct);
+        _business = await Db.Businesses.AsNoTracking().SingleAsync(x => x.Id == station.BusinessId, ct);
+        _people = await Db.Accounts.AsNoTracking().Where(x => x.BusinessId == station.BusinessId && x.IsActive)
+            .OrderBy(x => x.DisplayName).ThenBy(x => x.Username)
+            .Select(x => new StationPerson(x.Username, x.DisplayName)).ToArrayAsync(ct);
+        _local = Attendance.Local(Clock.GetUtcNow().UtcDateTime, _business.TimeZoneId);
     }
+
+    private sealed record StationPerson(string Username, string DisplayName);
 }

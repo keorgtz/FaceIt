@@ -1,36 +1,70 @@
 @page "/rostro"
-@attribute [Authorize(Policy = Accounts.BusinessPolicy)]
+@attribute [Authorize(Policy = Accounts.AdminPolicy)]
 @inject FaceItDb Db
 @inject IHttpContextAccessor Http
-<PageTitle>Mi rostro · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Mi rostro</h1><p>Registro facial para marcar asistencia</p></header>
+@inject NavigationManager Navigation
+
+<PageTitle>Registro facial · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Registro facial</h1><p>@_name</p></header>
 <section class="card narrow">
     @if (_enabled)
     {
         <h2>@(_registered ? "Actualizar rostro" : "Registrar rostro")</h2>
-        <p class="muted">Coloca el rostro dentro de la guía. FaceIt guarda la plantilla facial cifrada de tu cuenta.</p>
-        <form class="form-stack" action="/api/v1/face/enroll" method="post" data-face-enroll>
+        <p class="muted">Coloca a la persona frente a la cámara. FaceIt guarda su plantilla facial cifrada.</p>
+        <form class="form-stack" action="@_action" method="post" data-face-enroll>
             <AntiforgeryToken />
-            <label>Confirma tu contraseña<input type="password" name="password" autocomplete="current-password" required maxlength="128" /></label>
+            <input type="hidden" name="id" value="@_id" />
+            <label>Confirma tu contraseña de administrador<input type="password" name="password" autocomplete="current-password" required maxlength="128" /></label>
             <CameraPanel Action="Guardar rostro" />
         </form>
     }
     else
     {
-        <p>El administrador de tu negocio desactivó el reconocimiento facial.</p>
-        <a class="button secondary" href="/">Volver al reloj</a>
+        <p>El negocio desactivó el reconocimiento facial.</p>
     }
+    <a class="button secondary" href="@_staffPage">Volver a Personal</a>
 </section>
+
 @code {
+    [SupplyParameterFromQuery(Name = "id")] public int? AccountId { get; set; }
+    [SupplyParameterFromQuery(Name = "businessId")] public int? BusinessId { get; set; }
+
+    private int _id;
     private bool _enabled;
     private bool _registered;
-    protected override async Task OnInitializedAsync()
+    private string _name = "";
+    private string _action = "/api/v1/face/enroll";
+    private string _staffPage = "/personal";
+
+    protected override async Task OnParametersSetAsync()
     {
         var context = Http.HttpContext!;
         var user = SessionAccount.Read(context.User);
-        var face = await Db.Accounts.AsNoTracking().Where(x => x.BusinessId == user.BusinessId && x.Id == user.Id)
-            .Select(x => new { x.Business.FaceEnabled, Registered = x.ProtectedFace != null }).SingleAsync(context.RequestAborted);
+        var platform = user.Role == WebRole.PlatformAdmin;
+        if ((platform && BusinessId is null) || (!platform && BusinessId is { } target && target != user.BusinessId))
+        {
+            Navigation.NavigateTo(platform ? "/negocios" : "/denegado");
+            return;
+        }
+
+        var businessId = platform ? BusinessId!.Value : user.BusinessId;
+        _id = AccountId ?? user.Id;
+        var face = await Db.Accounts.AsNoTracking().Where(x => x.BusinessId == businessId && x.Id == _id && x.IsActive && !x.Business.IsPlatform)
+            .Select(x => new { x.DisplayName, x.Business.FaceEnabled, Registered = x.ProtectedFace != null })
+            .SingleOrDefaultAsync(context.RequestAborted);
+        if (face is null)
+        {
+            Navigation.NavigateTo("/denegado");
+            return;
+        }
+
+        _name = face.DisplayName;
         _enabled = face.FaceEnabled;
         _registered = face.Registered;
+        if (platform)
+        {
+            _action += $"?businessId={businessId}";
+            _staffPage += $"?businessId={businessId}";
+        }
     }
 }

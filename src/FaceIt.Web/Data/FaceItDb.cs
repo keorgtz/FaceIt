@@ -14,6 +14,7 @@ public sealed class Business
     public string TimeZoneId { get; set; } = "America/Mexico_City";
     public bool IsActive { get; set; } = true;
     public bool IsPlatform { get; set; }
+    public DateOnly? LicensedThrough { get; set; }
     public bool FaceEnabled { get; set; } = true;
     public double FaceThreshold { get; set; } = 0.50;
 }

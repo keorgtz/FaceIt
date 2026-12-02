@@ -44,19 +44,18 @@ public static class Endpoints
             { return Failure(context, "Ese usuario o código ya existe.", 409); }
         });
         actions.MapPost("/session/login", Login).AllowAnonymous();
-        actions.MapPost("/session/password", ChangePassword).RequireAuthorization();
-        actions.MapPost("/session/logout", async (HttpContext context) =>
-        {
-            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return Results.Redirect("/login");
-        }).RequireAuthorization();
+        actions.MapPost("/session/unlock", Unlock).RequireAuthorization(StationSession.Policy);
+        actions.MapPost("/session/password", ChangePassword).RequireAuthorization(Accounts.AdminPolicy);
+        actions.MapPost("/session/lock", (Delegate)Lock).RequireAuthorization(Accounts.ManagePolicy);
+        actions.MapPost("/session/logout", (Delegate)Logout).RequireAuthorization(Accounts.AdminPolicy);
         actions.MapPost("/business/create", BusinessCreate).RequireAuthorization(Accounts.PlatformPolicy);
+        actions.MapPost("/business/license", BusinessLicense).RequireAuthorization(Accounts.PlatformPolicy);
         actions.MapPost("/business/state", BusinessState).RequireAuthorization(Accounts.PlatformPolicy);
         actions.MapPost("/business/settings", Settings).RequireAuthorization(Accounts.ManagePolicy);
-        actions.MapPost("/staff/save", SaveStaff).RequireAuthorization(Accounts.ManagePolicy);
-        actions.MapPost("/staff/clear-face", ClearFace).RequireAuthorization(Accounts.ManagePolicy);
-        actions.MapPost("/face/enroll", Enroll).RequireAuthorization(Accounts.BusinessPolicy);
-        actions.MapPost("/punch", Mark).RequireAuthorization(Accounts.BusinessPolicy);
+        actions.MapPost("/staff/save", SaveStaff).RequireAuthorization(Accounts.AdminPolicy);
+        actions.MapPost("/staff/clear-face", ClearFace).RequireAuthorization(Accounts.AdminPolicy);
+        actions.MapPost("/face/enroll", Enroll).RequireAuthorization(Accounts.AdminPolicy);
+        actions.MapPost("/punch", Mark).RequireAuthorization(StationSession.Policy);
     }
 
     private static async Task<IResult> Login(HttpContext context, Accounts accounts, AttemptLimits limits, CancellationToken ct)
@@ -64,45 +63,113 @@ public static class Endpoints
         var form = await context.Request.ReadFormAsync(ct);
         var business = Accounts.Normalize(Field(form, "business"));
         var username = Accounts.Normalize(Field(form, "username"));
-        var address = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        if (!await limits.Allow("login-ip", address, 100, 60) || !await limits.Allow("login-account", $"{business}/{username}", 10, 60))
+        if (!await AllowLogin(context, limits, business, username))
             return Failure(context, "Demasiados intentos. Espera un minuto.", 429);
         var person = await accounts.Authenticate(business, username, Field(form, "password"), ct);
-        if (person is null) return Failure(context, "Revisa el negocio, usuario o contraseña.", 401);
-        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, SessionAccount.From(person).Principal());
-        return Results.Redirect(person.Role == WebRole.PlatformAdmin ? "/negocios" : "/");
+        if (person is null || person.Role == WebRole.Employee)
+            return Failure(context, "Usa las credenciales de un administrador para vincular el dispositivo.", 401);
+        if (!accounts.CanUse(person.Business))
+            return Failure(context, "El negocio no tiene una licencia vigente o está suspendido. Comunícate con soporte.", 403);
+        if (person.Role == WebRole.PlatformAdmin)
+        {
+            await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, SessionAccount.From(person).Principal());
+            return Results.Redirect("/negocios");
+        }
+        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await context.SignInAsync(StationSession.Scheme, StationSession.Start(person).Principal(), new() { IsPersistent = true });
+        return Results.Redirect("/");
+    }
+
+    private static async Task<IResult> Unlock(HttpContext context, FaceItDb db, Accounts accounts, AttemptLimits limits,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var station = StationSession.Read(context.User);
+        var business = await db.Businesses.AsNoTracking().SingleAsync(x => x.Id == station.BusinessId, ct);
+        var form = await context.Request.ReadFormAsync(ct);
+        var username = Accounts.Normalize(Field(form, "username"));
+        if (!await AllowLogin(context, limits, business.Slug, username))
+            return Failure(context, "Demasiados intentos. Espera un minuto.", 429);
+        var person = await accounts.Authenticate(business.Slug, username, Field(form, "password"), ct);
+        if (person?.Role != WebRole.BusinessAdmin || !accounts.CanUse(person.Business))
+            return Failure(context, "Revisa el usuario y la contraseña del administrador de este negocio.", 401);
+        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, SessionAccount.From(person).Principal(),
+            new() { ExpiresUtc = clock.GetUtcNow().AddMinutes(15) });
+        return Results.Redirect("/personal");
+    }
+
+    private static async Task<bool> AllowLogin(HttpContext context, AttemptLimits limits, string business, string username) =>
+        await limits.Allow("login-ip", context.Connection.RemoteIpAddress?.ToString() ?? "unknown", 100, 60) &&
+        await limits.Allow("login-account", $"{business}/{username}", 10, 60);
+
+    private static async Task<IResult> Lock(HttpContext context)
+    {
+        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return Results.Redirect("/");
+    }
+
+    private static async Task<IResult> Logout(HttpContext context)
+    {
+        if (context.User.IsInRole(nameof(WebRole.BusinessAdmin)))
+            await context.SignOutAsync(StationSession.Scheme);
+        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return Results.Redirect("/login");
     }
 
     private static async Task<IResult> BusinessCreate(HttpContext context, FaceItDb db, Accounts accounts, CancellationToken ct)
     {
         var form = await context.Request.ReadFormAsync(ct);
         var business = new Business { Slug = Accounts.BusinessSlug(Field(form, "slug")), Name = Accounts.Name(Field(form, "name")),
-            TimeZoneId = Accounts.TimeZoneId(Field(form, "timeZone")) };
+            TimeZoneId = Accounts.TimeZoneId(Field(form, "timeZone")), LicensedThrough = LicenseDate(form) };
         db.Accounts.Add(accounts.CreateAccount(business, Field(form, "username"), Field(form, "administrator"), Field(form, "password"), WebRole.BusinessAdmin));
         await db.SaveChangesAsync(ct);
         return Success(context, "/negocios", "Negocio creado.");
     }
 
-    private static async Task<IResult> ChangePassword(HttpContext context, FaceItDb db, Accounts accounts,
+    private static async Task<IResult> BusinessLicense(HttpContext context, FaceItDb db, CancellationToken ct)
+    {
+        var form = await context.Request.ReadFormAsync(ct);
+        var id = Identifier(form, "id");
+        DateOnly? through = LicenseDate(form);
+        if (await db.Businesses.Where(x => x.Id == id && !x.IsPlatform)
+            .ExecuteUpdateAsync(change => change.SetProperty(x => x.LicensedThrough, through), ct) == 0)
+            throw new WebRuleException("El negocio ya no está disponible.");
+        return Success(context, "/negocios", "Vigencia actualizada.");
+    }
+
+    private static DateOnly LicenseDate(IFormCollection form) =>
+        DateOnly.TryParseExact(Field(form, "licensedThrough"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date : throw new WebRuleException("Selecciona una fecha de vigencia válida.");
+
+    private static async Task<IResult> ChangePassword(HttpContext context, FaceItDb db, Accounts accounts, TimeProvider clock,
         AttemptLimits limits, CancellationToken ct)
     {
         var actor = SessionAccount.Read(context.User);
         var form = await context.Request.ReadFormAsync(ct);
         if (!await limits.Allow("password", $"{actor.BusinessId}/{actor.Id}", 8, 60))
             return Failure(context, "Espera un minuto antes de volver a intentar.", 429);
-        var user = await CurrentAccount(db, actor, ct);
+        var user = await accounts.SessionMember(actor.Id, actor.BusinessId, actor.SessionVersion, ct)
+            ?? throw new WebRuleException("Tu sesión cambió. Vuelve a iniciar sesión.");
         if (!accounts.Verify(user, Field(form, "password")))
             throw new WebRuleException("La contraseña actual no coincide.");
         var newPassword = Field(form, "newPassword");
         if (newPassword != Field(form, "confirmation"))
             throw new WebRuleException("Las contraseñas nuevas no coinciden.");
         var hash = accounts.HashPassword(user, newPassword);
+        var stationTicket = await context.AuthenticateAsync(StationSession.Scheme);
         if (await db.Accounts.Where(x => x.Id == actor.Id && x.BusinessId == actor.BusinessId && x.IsActive &&
             x.Business.IsActive && x.SessionVersion == actor.SessionVersion).ExecuteUpdateAsync(change => change
                 .SetProperty(x => x.PasswordHash, hash).SetProperty(x => x.SessionVersion, x => x.SessionVersion + 1), ct) == 0)
             throw new WebRuleException("La cuenta cambió. Vuelve a iniciar sesión.");
+        var ticket = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
-            (actor with { SessionVersion = actor.SessionVersion + 1 }).Principal());
+            (actor with { SessionVersion = actor.SessionVersion + 1 }).Principal(), ticket.Properties);
+        if (stationTicket.Principal is { } principal && StationSession.Read(principal) is var station &&
+            station.IssuerId == actor.Id && station.BusinessId == actor.BusinessId)
+        {
+            await context.SignInAsync(StationSession.Scheme,
+                (station with { IssuerVersion = actor.SessionVersion + 1 }).Principal(),
+                new() { IsPersistent = true, ExpiresUtc = clock.GetUtcNow().AddDays(30) });
+        }
         return Success(context, "/mi-cuenta", "Contraseña actualizada.");
     }
 
@@ -138,6 +205,7 @@ public static class Endpoints
     {
         var member = SessionAccount.Read(context.User);
         var form = await context.Request.ReadFormAsync(ct);
+        var businessId = StaffBusiness(context, member);
         var role = Field(form, "role") switch
         {
             nameof(WebRole.BusinessAdmin) => WebRole.BusinessAdmin,
@@ -150,25 +218,24 @@ public static class Endpoints
             throw new WebRuleException("Tu cuenta debe seguir activa y conservar el rol de administrador.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Businesses\" WHERE \"Id\" = {member.BusinessId} FOR UPDATE", ct);
-        if (!await db.Accounts.AnyAsync(x => x.Id == member.Id && x.BusinessId == member.BusinessId && x.IsActive &&
-            x.Business.IsActive && x.Role == WebRole.BusinessAdmin && x.SessionVersion == member.SessionVersion, ct))
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Businesses\" WHERE \"Id\" = {businessId} FOR UPDATE", ct);
+        var business = await db.Businesses.SingleOrDefaultAsync(x => x.Id == businessId && !x.IsPlatform, ct)
+            ?? throw new WebRuleException("El negocio ya no está disponible.");
+        if (member.Role == WebRole.BusinessAdmin && (!accounts.CanUse(business) ||
+            await accounts.SessionMember(member.Id, member.BusinessId, member.SessionVersion, ct) is not { Role: WebRole.BusinessAdmin }))
             throw new WebRuleException("Tu sesión cambió. Vuelve a iniciar sesión.");
 
         if (id is null)
         {
-            var business = await db.Businesses.SingleAsync(x => x.Id == member.BusinessId, ct);
             var newAccount = accounts.CreateAccount(business, Field(form, "username"), Field(form, "name"), Field(form, "password"), role);
             newAccount.IsActive = active;
             db.Accounts.Add(newAccount);
         }
         else
         {
-            var user = await db.Accounts.SingleOrDefaultAsync(x => x.BusinessId == member.BusinessId && x.Id == id, ct)
+            var user = await db.Accounts.SingleOrDefaultAsync(x => x.BusinessId == businessId && x.Id == id, ct)
                 ?? throw new WebRuleException("El usuario no está disponible en este negocio.");
             var newPassword = Field(form, "password");
-            if (user.Role == WebRole.Employee && role == WebRole.BusinessAdmin && newPassword.Length == 0)
-                throw new WebRuleException("Asigna una nueva contraseña al promover a un administrador.");
             if (user.IsActive != active || user.Role != role || newPassword.Length != 0) user.SessionVersion++;
             user.Role = role;
             user.Username = Accounts.NormalizeUsername(Field(form, "username"));
@@ -178,46 +245,51 @@ public static class Endpoints
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        await attendance.Invalidate(member.BusinessId, ct);
-        return Success(context, "/personal", "Usuario guardado.");
+        await attendance.Invalidate(businessId, ct);
+        return Success(context, StaffPage(businessId, member), "Usuario guardado.");
     }
 
     private static async Task<IResult> ClearFace(HttpContext context, FaceItDb db, CancellationToken ct)
     {
         var actor = SessionAccount.Read(context.User);
+        var businessId = StaffBusiness(context, actor);
         var form = await context.Request.ReadFormAsync(ct);
         var id = Identifier(form, "id");
-        if (await db.Accounts.Where(x => x.BusinessId == actor.BusinessId && x.Id == id)
+        if (await db.Accounts.Where(x => x.BusinessId == businessId && x.Id == id && !x.Business.IsPlatform)
             .ExecuteUpdateAsync(change => change.SetProperty(x => x.ProtectedFace, (byte[]?)null), ct) == 0)
             throw new WebRuleException("El usuario no está disponible en este negocio.");
-        return Success(context, "/personal", "Registro facial eliminado.");
+        return Success(context, StaffPage(businessId, actor), "Registro facial eliminado.");
     }
 
     private static async Task<IResult> Enroll(HttpContext context, FaceItDb db, Accounts accounts, FaceRecognition recognition,
         AttemptLimits limits, CancellationToken ct)
     {
         var actor = SessionAccount.Read(context.User);
-        if (!await limits.Allow("enroll", $"{actor.BusinessId}/{actor.Id}", 8, 60))
+        var businessId = StaffBusiness(context, actor);
+        if (!await limits.Allow("enroll", $"{actor.BusinessId}/{actor.Id}", 12, 60))
             return Failure(context, "Espera un minuto antes de volver a intentar.", 429);
-        var user = await CurrentAccount(db, actor, ct);
         var form = await context.Request.ReadFormAsync(ct);
+        var id = Identifier(form, "id");
+        var user = await db.Accounts.AsNoTracking().Include(x => x.Business).SingleOrDefaultAsync(x =>
+            x.Id == id && x.BusinessId == businessId && x.IsActive && !x.Business.IsPlatform, ct)
+            ?? throw new WebRuleException("El usuario no está disponible en este negocio.");
+        var administrator = await accounts.SessionMember(actor.Id, actor.BusinessId, actor.SessionVersion, ct)
+            ?? throw new WebRuleException("Tu sesión cambió. Vuelve a iniciar sesión.");
         if (!user.Business.FaceEnabled) throw new WebRuleException("El negocio desactivó el registro facial.");
-        if (!accounts.Verify(user, Field(form, "password"))) throw new WebRuleException("La contraseña no coincide.");
+        if (!accounts.Verify(administrator, Field(form, "password"))) throw new WebRuleException("La contraseña no coincide.");
         var captured = await recognition.Capture(form.Files.GetFile("photo"), ct);
         var protectedFace = recognition.Protect(user, captured);
-        if (await db.Accounts.Where(x => x.BusinessId == actor.BusinessId && x.Id == actor.Id && x.IsActive && x.Business.FaceEnabled &&
-            x.Business.IsActive && x.SessionVersion == actor.SessionVersion)
+        if (await db.Accounts.Where(x => x.BusinessId == businessId && x.Id == id && x.IsActive && x.Business.FaceEnabled &&
+            x.SessionVersion == user.SessionVersion)
             .ExecuteUpdateAsync(change => change.SetProperty(x => x.ProtectedFace, protectedFace), ct) == 0)
             throw new WebRuleException("El registro cambió mientras capturabas el rostro. Intenta otra vez.");
-        return Success(context, "/rostro", "Rostro guardado.");
+        return Success(context, StaffPage(businessId, actor), "Rostro guardado.");
     }
 
     private static async Task<IResult> Mark(HttpContext context, FaceItDb db, Accounts accounts, Attendance attendance,
         FaceRecognition recognition, AttemptLimits limits, CancellationToken ct)
     {
-        var actor = SessionAccount.Read(context.User);
-        if (!await limits.Allow("punch", $"{actor.BusinessId}/{actor.Id}", 15, 60))
-            return Failure(context, "Espera un minuto antes de volver a intentar.", 429);
+        var station = StationSession.Read(context.User);
         var form = await context.Request.ReadFormAsync(ct);
         if (!Guid.TryParse(Field(form, "requestId"), out var request) || request == Guid.Empty)
             throw new WebRuleException("Recarga la página antes de marcar otra vez.");
@@ -225,23 +297,46 @@ public static class Endpoints
         {
             "entry" => PunchKind.Entry, "exit" => PunchKind.Exit, _ => throw new WebRuleException("Selecciona entrada o salida.")
         };
-        var user = await CurrentAccount(db, actor, ct);
+        var business = await db.Businesses.AsNoTracking().SingleAsync(x => x.Id == station.BusinessId, ct);
+        if (!accounts.CanUse(business))
+            return Failure(context, "El negocio no tiene una licencia vigente o está suspendido.", 403);
+        Account user;
         var method = Field(form, "method");
         if (method == "face")
         {
-            if (!user.Business.FaceEnabled || user.ProtectedFace is null)
-                throw new WebRuleException("Registra tu rostro o marca con contraseña.");
-            var sample = await recognition.Capture(form.Files.GetFile("photo"), ct);
-            if (!recognition.Matches(user, sample, user.Business.FaceThreshold))
-                throw new WebRuleException("El rostro no coincide. Intenta de nuevo o usa la contraseña.");
+            if (!business.FaceEnabled) throw new WebRuleException("El reconocimiento facial está desactivado.");
+            if (!await limits.Allow("face-station", station.Device, 90, 60))
+                return Failure(context, "Espera un momento o marca con contraseña.", 429);
+            var candidates = await db.Accounts.AsNoTracking().Where(x =>
+                x.BusinessId == station.BusinessId && x.IsActive && x.ProtectedFace != null).ToArrayAsync(ct);
+            if (candidates.Length == 0) throw new WebRuleException("Todavía no hay rostros registrados.");
+            float[] sample;
+            try { sample = await recognition.Capture(form.Files.GetFile("photo"), ct); }
+            catch (FaceFrameException error) { return PendingFace(context, error.Message); }
+            var match = recognition.Identify(candidates, sample, business.FaceThreshold);
+            if (match is null) return PendingFace(context, "Buscando un rostro registrado. Mira de frente a la cámara.");
+            user = match;
+            user.Business = business;
         }
-        else if (method != "password" || !accounts.Verify(user, Field(form, "password")))
-            throw new WebRuleException("La contraseña no coincide.");
-
+        else
+        {
+            if (method != "password") throw new WebRuleException("Selecciona un método de identificación.");
+            var username = Accounts.Normalize(Field(form, "username"));
+            if (username.Length > 32 ||
+                !await limits.Allow("punch-station", station.Device, 60, 60) ||
+                !await limits.Allow("punch-account", $"{business.Id}/{username}", 5, 60))
+                return Failure(context, "Espera un minuto antes de volver a intentar.", 429);
+            user = await accounts.Authenticate(business.Slug, username, Field(form, "password"), ct)
+                ?? throw new WebRuleException("El usuario o la contraseña no coinciden.");
+        }
+        var actor = SessionAccount.From(user);
         var punch = await attendance.Record(actor, kind, method == "face" ? PunchMethod.Face : PunchMethod.Password,
             request, user.ProtectedFace, ct);
-        return Success(context, "/", $"{Attendance.Kind(punch.Kind)} registrada a las {Attendance.Local(punch.OccurredUtc, actor.TimeZone):HH:mm}.");
+        return Success(context, "/", $"{user.DisplayName} · {Attendance.Kind(punch.Kind)} registrada a las {Attendance.Local(punch.OccurredUtc, business.TimeZoneId):HH:mm}.");
     }
+
+    private static IResult PendingFace(HttpContext context, string message) => WantsJson(context)
+        ? Results.Json(new { message }, statusCode: StatusCodes.Status202Accepted) : Failure(context, message, 400);
 
     private static async Task<IResult> Export(HttpContext context, Attendance attendance, string format, DateOnly from,
         DateOnly through, int? employee, PunchKind? movement, CancellationToken ct)
@@ -259,10 +354,18 @@ public static class Endpoints
         catch (WebRuleException error) { return Results.BadRequest(error.Message); }
     }
 
-    private static async Task<Account> CurrentAccount(FaceItDb db, SessionAccount actor, CancellationToken ct) =>
-        await db.Accounts.AsNoTracking().Include(x => x.Business).SingleOrDefaultAsync(x => x.BusinessId == actor.BusinessId &&
-            x.Id == actor.Id && x.IsActive && x.Business.IsActive && x.SessionVersion == actor.SessionVersion, ct)
-        ?? throw new WebRuleException("Tu sesión cambió. Vuelve a iniciar sesión.");
+    private static int StaffBusiness(HttpContext context, SessionAccount actor)
+    {
+        var target = context.Request.Query["businessId"].ToString();
+        if (actor.Role == WebRole.BusinessAdmin && (target.Length == 0 || target == actor.BusinessId.ToString(CultureInfo.InvariantCulture)))
+            return actor.BusinessId;
+        if (actor.Role == WebRole.PlatformAdmin && int.TryParse(target, out var id) && id > 0)
+            return id;
+        throw new WebRuleException("Selecciona un negocio válido.");
+    }
+
+    private static string StaffPage(int businessId, SessionAccount actor) =>
+        actor.Role == WebRole.PlatformAdmin ? $"/personal?businessId={businessId}" : "/personal";
 
     private static string Field(IFormCollection form, string name) => form[name].ToString();
     private static int Identifier(IFormCollection form, string key) => int.TryParse(Field(form, key), out var id) && id > 0 ? id
@@ -270,17 +373,23 @@ public static class Endpoints
 
     private static string ReturnPage(HttpContext context) => context.Request.Path.Value switch
     {
-        "/api/v1/session/login" => "/login", "/api/v1/business/create" or "/api/v1/business/state" => "/negocios",
+        "/api/v1/session/login" => "/login", "/api/v1/session/unlock" => "/desbloquear",
+        "/api/v1/business/create" or "/api/v1/business/state" or "/api/v1/business/license" => "/negocios",
         "/api/v1/session/password" => "/mi-cuenta",
-        "/api/v1/business/settings" => "/configuracion", "/api/v1/staff/save" or "/api/v1/staff/clear-face" => "/personal",
-        "/api/v1/face/enroll" => "/rostro", _ => "/"
+        "/api/v1/business/settings" => "/configuracion",
+        "/api/v1/staff/save" or "/api/v1/staff/clear-face" or "/api/v1/face/enroll" =>
+            int.TryParse(context.Request.Query["businessId"], out var id) && id > 0 ? $"/personal?businessId={id}" : "/personal",
+        _ => "/"
     };
 
     private static IResult Success(HttpContext context, string path, string message) => WantsJson(context)
-        ? Results.Ok(new { message }) : Results.Redirect($"{path}?aviso={Uri.EscapeDataString(message)}");
+        ? Results.Ok(new { message, path }) : Results.Redirect(WithMessage(path, "aviso", message));
 
     private static IResult Failure(HttpContext context, string message, int status) => WantsJson(context)
-        ? Results.Json(new { message }, statusCode: status) : Results.Redirect($"{ReturnPage(context)}?error={Uri.EscapeDataString(message)}");
+        ? Results.Json(new { message }, statusCode: status) : Results.Redirect(WithMessage(ReturnPage(context), "error", message));
+
+    private static string WithMessage(string path, string key, string message) =>
+        path + (path.Contains('?') ? "&" : "?") + key + "=" + Uri.EscapeDataString(message);
 
     private static bool WantsJson(HttpContext context) => context.Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase);
 }

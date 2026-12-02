@@ -2,8 +2,9 @@
 
 PWA con Blazor, ASP.NET Core, PostgreSQL y Redis. La marcación y el reconocimiento facial requieren conexión con el servidor. La PWA muestra un aviso si se pierde la conexión y evita guardar pantallas privadas en la caché del navegador.
 
-- El administrador de plataforma crea, suspende y habilita negocios. Cada administrador de negocio gestiona su personal, configuración, Gantt y reportes PDF y CSV.
-- Los empleados marcan entrada y salida por contraseña o comparación facial con su cuenta. Se puede elegir otra cámara cuando el navegador expone varias.
+- El administrador de plataforma crea negocios, administra el personal de cada uno y establece su vigencia desde **Negocios**. La fecha de vigencia incluye el día elegido en la zona horaria del negocio. Los negocios suspendidos, vencidos o pendientes de vigencia no tienen acceso.
+- El administrador del negocio vincula el dispositivo con el código, su usuario y contraseña. En el reloj los empleados eligen entrada o salida y se identifican con su cuenta y contraseña o con un rostro registrado. La cámara busca el rostro entre los usuarios activos del negocio y registra el movimiento automáticamente. Se puede elegir otra cámara cuando el navegador expone varias.
+- Para gestionar personal, registrar rostros, consultar el Gantt o exportar reportes, abre **Panel administrativo** desde el reloj e ingresa usuario y contraseña. Usa **Bloquear panel** para volver al reloj. **Desvincular dispositivo** cierra también la sesión del reloj.
 - Redis guarda temporalmente el resumen diario y limita los intentos de autenticación y marcación. PostgreSQL conserva los registros. La aplicación autoriza cada operación por negocio y una relación compuesta impide asociar marcaciones con cuentas de otro negocio.
 - YuNet y SFace se ejecutan con CPU. El anillo de claves de ASP.NET Core Data Protection protege las plantillas. Las capturas recibidas se procesan en memoria. El reconocimiento carece de detección de vida.
 - La versión de la aplicación está en `FaceIt.Web.csproj` y se consulta en `/api/v1/version`. Las migraciones de PostgreSQL están en `src/FaceIt.Web/Data/Migrations`.
@@ -28,7 +29,7 @@ docker compose --env-file .env.web -f compose.web.yaml ps -a
 docker compose --env-file .env.web -f compose.web.yaml logs migrate
 ~~~
 
-El servicio `migrate` aplica las migraciones de EF Core y crea el administrador inicial cuando la plataforma está vacía. Es normal que termine como `Exited (0)`. Para iniciar sesión usa el código de negocio `plataforma` y el usuario `FACEIT_BOOTSTRAP_USER`, por defecto `admin`. Cambia su contraseña en **Mi cuenta**. Los administradores usan contraseñas de al menos 12 caracteres y los empleados de al menos 8.
+El servicio `migrate` aplica las migraciones de EF Core y crea el administrador inicial cuando la plataforma está vacía. Es normal que termine como `Exited (0)`. Para iniciar sesión usa el código de negocio `plataforma` y el usuario `FACEIT_BOOTSTRAP_USER`, por defecto `admin`. Cambia su contraseña en **Mi cuenta**. Las contraseñas aceptan desde cuatro caracteres, incluidas las de cuatro dígitos.
 
 ### Nginx Proxy Manager y Cloudflare
 
@@ -40,6 +41,8 @@ El servicio `migrate` aplica las migraciones de EF Core y crea el administrador 
 La red privada usa `10.217.71.0/24`. Si esa subred ya está ocupada, configura `FACEIT_PRIVATE_SUBNET` con una subred libre. PostgreSQL, Redis y Kestrel se enlazan por la red privada de Docker.
 
 ### Actualizaciones y respaldo
+
+Al actualizar desde la versión 0.1, cambia `FACEIT_VERSION` a `0.2.0` en el `.env.web` existente y ejecuta el mismo comando de despliegue. La migración conserva usuarios, plantillas y registros. Entra con el código `plataforma` y asigna una fecha de vigencia a cada negocio existente antes de volver a vincular sus dispositivos.
 
 Conserva los volúmenes `postgres`, `redis` y `keys`. Respalda PostgreSQL y `keys` juntos. Las claves permiten leer las plantillas faciales y requieren el mismo control de acceso que el respaldo. Actualiza `FACEIT_VERSION` junto con `FaceIt.Web.csproj` al crear una versión nueva. El servicio de migraciones aplica los cambios pendientes durante la actualización.
 

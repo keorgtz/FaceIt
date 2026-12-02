@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FaceIt.Web.Services;
 
-public sealed class WebRuleException(string message) : Exception(message);
+public class WebRuleException(string message) : Exception(message);
 
 public sealed record SessionAccount(int Id, int BusinessId, string Username, string Name, string BusinessName,
     string BusinessSlug, string TimeZone, WebRole Role, int SessionVersion)
@@ -34,10 +34,11 @@ public sealed record SessionAccount(int Id, int BusinessId, string Username, str
     ], CookieAuthenticationDefaults.AuthenticationScheme));
 }
 
-public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passwords)
+public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passwords, TimeProvider clock)
 {
     public const string PlatformSlug = "plataforma";
-    public const string BusinessPolicy = "Business";
+    public const int MinimumPasswordLength = 4;
+    public const string AdminPolicy = "Admin";
     public const string ManagePolicy = "ManageBusiness";
     public const string PlatformPolicy = "ManagePlatform";
     private static readonly Account Dummy = new() { Username = "dummy", DisplayName = "dummy" };
@@ -50,7 +51,7 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
         var account = await db.Accounts.Include(x => x.Business).SingleOrDefaultAsync(x =>
             x.Business.Slug == business && x.Username == username, ct);
         var result = passwords.VerifyHashedPassword(account ?? Dummy, account?.PasswordHash ?? DummyHash, password);
-        if (result == PasswordVerificationResult.Failed || account is not { IsActive: true, Business.IsActive: true })
+        if (result == PasswordVerificationResult.Failed || account is not { IsActive: true })
             return null;
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
@@ -60,6 +61,17 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
                 .ExecuteUpdateAsync(change => change.SetProperty(x => x.PasswordHash, newHash), ct);
         }
         return account;
+    }
+
+    public bool CanUse(Business business) => business.IsActive && (business.IsPlatform ||
+        business.LicensedThrough is { } through && through >= DateOnly.FromDateTime(
+            Attendance.Local(clock.GetUtcNow().UtcDateTime, business.TimeZoneId)));
+
+    public async Task<Account?> SessionMember(int id, int businessId, int version, CancellationToken ct)
+    {
+        var account = await db.Accounts.AsNoTracking().Include(x => x.Business).SingleOrDefaultAsync(x =>
+            x.Id == id && x.BusinessId == businessId && x.IsActive && x.SessionVersion == version, ct);
+        return account is not null && CanUse(account.Business) ? account : null;
     }
 
     public async Task Bootstrap(IConfiguration config, CancellationToken ct)
@@ -84,9 +96,8 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
 
     public string HashPassword(Account account, string password)
     {
-        var minimum = account.Role == WebRole.Employee ? 8 : 12;
-        if (password.Length < minimum || password.Length > 128 || string.IsNullOrWhiteSpace(password))
-            throw new WebRuleException($"La contraseña debe tener entre {minimum} y 128 caracteres.");
+        if (password.Length < MinimumPasswordLength || password.Length > 128 || string.IsNullOrWhiteSpace(password))
+            throw new WebRuleException($"La contraseña debe tener entre {MinimumPasswordLength} y 128 caracteres.");
         return passwords.HashPassword(account, password);
     }
 
@@ -134,25 +145,22 @@ public sealed partial class Accounts(FaceItDb db, IPasswordHasher<Account> passw
     private static partial Regex SlugPattern();
 }
 
-public sealed class FaceItCookieEvents(FaceItDb db) : CookieAuthenticationEvents
+public sealed class FaceItCookieEvents(Accounts accounts) : CookieAuthenticationEvents
 {
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
         var session = SessionAccount.Read(context.Principal!);
-        var fresh = await db.Accounts.AsNoTracking().Where(x =>
-            x.Id == session.Id && x.BusinessId == session.BusinessId && x.IsActive && x.Business.IsActive)
-            .Select(x => new SessionAccount(x.Id, x.BusinessId, x.Username, x.DisplayName, x.Business.Name, x.Business.Slug,
-                x.Business.TimeZoneId, x.Role, x.SessionVersion)).SingleOrDefaultAsync(context.HttpContext.RequestAborted);
-        if (fresh is null || fresh.SessionVersion != session.SessionVersion)
+        var account = await accounts.SessionMember(session.Id, session.BusinessId, session.SessionVersion, context.HttpContext.RequestAborted);
+        if (account is null || account.Role is not (WebRole.PlatformAdmin or WebRole.BusinessAdmin))
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return;
         }
+        var fresh = SessionAccount.From(account);
         if (fresh != session)
         {
             context.ReplacePrincipal(fresh.Principal());
-            context.ShouldRenew = true;
         }
     }
 }

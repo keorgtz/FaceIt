@@ -81,6 +81,8 @@ button { font:inherit; }
 .clock-digits span { font-size:clamp(1.2rem,1rem + .7vw,1.55rem); color:var(--link); font-weight:500; }
 .punch-card { display:flex; flex-direction:column; justify-content:center; align-items:flex-start; }
 .punch-actions { display:grid; gap:.6rem; inline-size:100%; margin-block:.6rem 1rem; }
+.station-admin { display:flex; justify-content:flex-end; margin-block-start:1rem; }
+.station-feedback { min-block-size:1.4em; color:var(--ink); font-weight:600; }
 .action { min-block-size:3.75rem; justify-content:flex-start; text-align:start; font-size:1.05rem; padding-inline:1rem; }
 .action span { font-size:1.25rem; }
 .login-art { min-block-size:25rem; justify-content:center; padding:clamp(1.4rem,4vw,2.5rem); }
@@ -102,6 +104,8 @@ input[type=checkbox] { accent-color:var(--action); inline-size:1.1rem; block-siz
 .catalog .filter-bar { margin-block-end:.2rem; }
 .list-card { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem 1rem; border:1px solid var(--line); background:var(--surface); border-radius:.6rem; padding:.72rem; }
 .list-card:hover,.list-card:target,.list-card.selected { border-color:var(--accent); }
+.business-actions { display:grid; flex-basis:100%; gap:.65rem; border-block-start:1px solid var(--line); padding-block-start:.65rem; }
+.business-actions form.toolbar { align-items:end; }
 .list-main { display:grid; flex:2 1 9rem; min-inline-size:0; line-height:1.3; overflow-wrap:anywhere; }
 .list-data { min-inline-size:0; flex:1 1 5rem; display:grid; font-size:.86rem; line-height:1.35; overflow-wrap:anywhere; }
 .list-data small { font-weight:650; font-size:.77rem; }
@@ -111,6 +115,7 @@ input[type=checkbox] { accent-color:var(--action); inline-size:1.1rem; block-siz
 .badge-muted { color:var(--muted); }
 .badge-pending { color:var(--pending); }
 .summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.8rem; margin-block-start:1rem; }
+.staff-summary { margin-block-end:1rem; }
 .metric { display:grid; gap:.3rem; padding:.9rem 1rem; }
 .metric span { color:var(--muted); font-size:.9rem; }
 .metric strong { font-size:1.45rem; }

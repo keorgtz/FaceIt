@@ -8,6 +8,8 @@ using OpenCvSharp;
 
 namespace FaceIt.Web.Services;
 
+public sealed class FaceFrameException(string message) : WebRuleException(message);
+
 public sealed class FaceRecognition(IConfiguration config, IWebHostEnvironment environment, IDataProtectionProvider protection,
     ILogger<FaceRecognition> log) : IDisposable
 {
@@ -51,11 +53,11 @@ public sealed class FaceRecognition(IConfiguration config, IWebHostEnvironment e
             using var faces = new Mat();
             _detector!.Detect(frame, faces);
             if (faces.Rows == 0)
-                throw new WebRuleException("Mira de frente a la cámara con buena iluminación.");
+                throw new FaceFrameException("Mira de frente a la cámara con buena iluminación.");
             if (faces.Rows != 1)
-                throw new WebRuleException("Debe haber una sola persona frente a la cámara.");
+                throw new FaceFrameException("Debe haber una sola persona frente a la cámara.");
             if (faces.At<float>(0, 2) < 80 || faces.At<float>(0, 3) < 80)
-                throw new WebRuleException("Acércate un poco más a la cámara.");
+                throw new FaceFrameException("Acércate un poco más a la cámara.");
             using var aligned = new Mat();
             Align(frame, faces, aligned);
             var input = new DenseTensor<float>([1, 3, 112, 112]);
@@ -89,22 +91,33 @@ public sealed class FaceRecognition(IConfiguration config, IWebHostEnvironment e
 
     public byte[] Protect(Account account, float[] face) => Protector(account).Protect(MemoryMarshal.AsBytes(face.AsSpan()).ToArray());
 
-    public bool Matches(Account account, float[] face, double threshold)
+    public Account? Identify(IEnumerable<Account> candidates, float[] face, double threshold)
+    {
+        const double minimumMatchMargin = 0.08;
+        var matches = candidates.Select(account => (Account: account, Score: Similarity(account, face)))
+            .OrderByDescending(match => match.Score).Take(2).ToArray();
+        if (matches.Length == 0 || matches[0].Score < threshold ||
+            (matches.Length == 2 && matches[0].Score - matches[1].Score < minimumMatchMargin))
+            return null;
+        return matches[0].Account;
+    }
+
+    private double Similarity(Account account, float[] face)
     {
         if (account.ProtectedFace is null)
-            return false;
+            return double.NegativeInfinity;
         byte[] bytes;
         try { bytes = Protector(account).Unprotect(account.ProtectedFace); }
-        catch (System.Security.Cryptography.CryptographicException) { return false; }
+        catch (System.Security.Cryptography.CryptographicException) { return double.NegativeInfinity; }
         try
         {
             var known = MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
             if (known.Length != face.Length)
-                return false;
+                return double.NegativeInfinity;
             double score = 0;
             for (var index = 0; index < face.Length; index++)
                 score += (double)face[index] * known[index];
-            return score >= threshold;
+            return double.IsFinite(score) ? score : double.NegativeInfinity;
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
     }

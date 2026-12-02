@@ -1,18 +1,32 @@
 @page "/personal"
-@attribute [Authorize(Policy = Accounts.ManagePolicy)]
+@attribute [Authorize(Policy = Accounts.AdminPolicy)]
 @inject Attendance AttendanceService
 @inject IHttpContextAccessor Http
+@inject FaceItDb Db
+@inject NavigationManager Navigation
 <PageTitle>Personal · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Personal</h1><p>Usuarios administradores y empleados de @CurrentBusiness.</p></header>
+<header class="page-heading">
+    <h1>Personal</h1><p>Usuarios administradores y empleados de @CurrentBusiness.</p>
+    @if (_platform) { <a class="button chip" href="/negocios">Volver a Negocios</a> }
+</header>
+@if (_summary is { } counts)
+{
+    <div class="summary-grid staff-summary" aria-label="Resumen de hoy">
+        <article class="card metric"><span>Personal activo</span><strong>@counts.People</strong></article>
+        <article class="card metric"><span>Entradas de hoy</span><strong>@counts.Entries</strong></article>
+        <article class="card metric"><span>Salidas de hoy</span><strong>@counts.Exits</strong></article>
+    </div>
+}
 <div class="catalog-grid">
     <section class="catalog" aria-label="Usuarios">
         <form class="card filter-bar" method="get">
+            @if (_platform) { <input type="hidden" name="businessId" value="@BusinessId" /> }
             <label>Buscar usuario<input type="search" name="q" maxlength="80" value="@Search" placeholder="Nombre o usuario" /></label>
             <label>Estado
                 <select name="state"><option value="">Todos</option><option value="active" selected="@(State == "active")">Activos</option><option value="inactive" selected="@(State == "inactive")">Inactivos</option></select>
             </label>
             <button type="submit" class="button chip">Filtrar</button>
-            <a class="button chip" href="/personal">Nuevo usuario</a>
+            <a class="button chip" href="@Scoped("/personal")">Nuevo usuario</a>
         </form>
         @if (_people.Length == 0) { <p class="card muted">No hay usuarios con estos filtros.</p> }
         @foreach (var person in _people)
@@ -22,19 +36,19 @@
                 <div class="list-main"><strong>@person.Name</strong><small>@person.Username</small></div>
                 <div class="list-data"><small>Rol</small><span>@(person.Role == WebRole.BusinessAdmin ? "Administrador" : "Empleado")</span></div>
                 <span class="badge @(person.Active ? "badge-active" : "badge-muted")">@(person.Active ? "Activo" : "Inactivo")</span>
-                <a class="button chip" href="@($"/personal?edit={person.Id}")">Editar<span class="sr-only"> @person.Name</span></a>
+                <a class="button chip" href="@Scoped("/personal", $"edit={person.Id}")">Editar<span class="sr-only"> @person.Name</span></a>
             </article>
         }
     </section>
     <section class="card editor">
         <h2>@(_edit is null ? "Nuevo usuario" : "Editar usuario")</h2>
-        <form class="form-stack" action="/api/v1/staff/save" method="post">
+        <form class="form-stack" action="@Scoped("/api/v1/staff/save")" method="post">
             <AntiforgeryToken />
             <input type="hidden" name="id" value="@_edit?.Id" />
             <label>Nombre completo<input name="name" value="@_edit?.Name" required maxlength="100" /></label>
             <label>Usuario<input name="username" value="@_edit?.Username" required minlength="2" maxlength="32" spellcheck="false" /></label>
             <label>@(_edit is null ? "Contraseña inicial" : "Nueva contraseña opcional")
-                <input name="password" type="password" required="@(_edit is null)" minlength="8" maxlength="128" autocomplete="new-password" />
+                <input name="password" type="password" required="@(_edit is null)" minlength="@Accounts.MinimumPasswordLength" maxlength="128" autocomplete="new-password" />
             </label>
             <label>Rol
                 <select name="role">
@@ -48,10 +62,14 @@
         @if (_edit is { } selected)
         {
             <hr />
-            <p class="muted">@(selected.Face ? "Rostro registrado." : "Rostro pendiente de registro por el usuario.")</p>
+            <p class="muted">@(selected.Face ? "Rostro registrado." : "Rostro pendiente de registro.")</p>
+            @if (selected.Active && _faceEnabled)
+            {
+                <a class="button chip" href="@Scoped("/rostro", $"id={selected.Id}")">@(selected.Face ? "Actualizar rostro" : "Registrar rostro")</a>
+            }
             @if (selected.Face)
             {
-                <form action="/api/v1/staff/clear-face" method="post" data-confirm="¿Quitar el registro facial de este usuario?">
+                <form action="@Scoped("/api/v1/staff/clear-face")" method="post" data-confirm="¿Quitar el registro facial de este usuario?">
                     <AntiforgeryToken />
                     <input type="hidden" name="id" value="@selected.Id" />
                     <button class="button secondary" type="submit">Quitar rostro</button>
@@ -61,19 +79,51 @@
     </section>
 </div>
 @code {
+    [SupplyParameterFromQuery(Name = "businessId")] public int? BusinessId { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
     [SupplyParameterFromQuery(Name = "state")] public string? State { get; set; }
     [SupplyParameterFromQuery(Name = "edit")] public int? EditId { get; set; }
     private StaffRow[] _people = [];
     private StaffRow? _edit;
     private string CurrentBusiness = "";
+    private bool _platform;
+    private bool _faceEnabled;
+    private Overview? _summary;
+
+    private string Scoped(string path, string? parameter = null)
+    {
+        if (_platform)
+            path += $"?businessId={BusinessId}";
+        return parameter is null ? path : path + (_platform ? "&" : "?") + parameter;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         var context = Http.HttpContext!;
         var user = SessionAccount.Read(context.User);
-        CurrentBusiness = user.BusinessName;
-        var people = await AttendanceService.Staff(user.BusinessId, context.RequestAborted);
+        _platform = user.Role == WebRole.PlatformAdmin;
+        if (_platform && BusinessId is null)
+        {
+            Navigation.NavigateTo("/negocios");
+            return;
+        }
+        if (!_platform && BusinessId is { } target && target != user.BusinessId)
+        {
+            Navigation.NavigateTo("/denegado");
+            return;
+        }
+        var businessId = _platform ? BusinessId!.Value : user.BusinessId;
+        var business = await Db.Businesses.AsNoTracking().SingleOrDefaultAsync(x => x.Id == businessId && !x.IsPlatform,
+            context.RequestAborted);
+        if (business is null)
+        {
+            Navigation.NavigateTo("/denegado");
+            return;
+        }
+        CurrentBusiness = business.Name;
+        _faceEnabled = business.FaceEnabled;
+        _summary = !_platform ? await AttendanceService.GetOverview(businessId, business.TimeZoneId, context.RequestAborted) : null;
+        var people = await AttendanceService.Staff(businessId, context.RequestAborted);
         _edit = people.FirstOrDefault(x => x.Id == EditId);
         var search = Search?.Trim() ?? "";
         _people = people.Where(x => (State switch { "active" => x.Active, "inactive" => !x.Active, _ => true }) &&

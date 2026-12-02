@@ -1,0 +1,30 @@
+@page "/desbloquear"
+@attribute [Authorize]
+@inject IHttpContextAccessor Http
+@inject FaceItDb Db
+
+<PageTitle>Panel administrativo · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Panel administrativo</h1><p>@_businessName</p></header>
+<section class="card narrow">
+    <form class="form-stack" method="post" action="/api/v1/session/unlock">
+        <AntiforgeryToken />
+        <label>Usuario<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" autofocus /></label>
+        <label>Contraseña<input type="password" name="password" required maxlength="128" autocomplete="current-password" /></label>
+        <div class="toolbar">
+            <button class="button primary" type="submit">Desbloquear</button>
+            <a class="button secondary" href="/">Volver al reloj</a>
+        </div>
+    </form>
+</section>
+
+@code {
+    private string _businessName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var context = Http.HttpContext!;
+        var station = StationSession.Read(context.User);
+        _businessName = await Db.Businesses.Where(x => x.Id == station.BusinessId).Select(x => x.Name)
+            .SingleAsync(context.RequestAborted);
+    }
+}

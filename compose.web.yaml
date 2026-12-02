@@ -1,7 +1,7 @@
 name: faceit-web
 
 x-app: &app
-  image: endevour-faceit-web:${FACEIT_VERSION:-0.1.0}
+  image: endevour-faceit-web:${FACEIT_VERSION:-0.2.0}
   platform: linux/amd64
   build:
     context: .

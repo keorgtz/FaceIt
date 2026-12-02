@@ -88,6 +88,9 @@ namespace FaceIt.Web.Data.Migrations
                     b.Property<bool>("IsPlatform")
                         .HasColumnType("boolean");
 
+                    b.Property<DateOnly?>("LicensedThrough")
+                        .HasColumnType("date");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
