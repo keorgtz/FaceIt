@@ -32,6 +32,12 @@ if (profileMenu) {
   });
 }
 
+const dailyTimeline = document.querySelector("[data-gantt-start-hour]");
+if (dailyTimeline && dailyTimeline.scrollLeft === 0 && !location.hash) {
+  const hour = dailyTimeline.querySelector(`[data-hour="${dailyTimeline.dataset.ganttStartHour}"]`);
+  if (hour) dailyTimeline.scrollLeft = hour.offsetLeft;
+}
+
 for (const trigger of document.querySelectorAll("[data-dialog-open]")) {
   trigger.addEventListener("click", () => {
     const dialog = document.getElementById(trigger.dataset.dialogOpen);

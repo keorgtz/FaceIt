@@ -13,6 +13,7 @@
     @if (_platformBusinessId is { } id) { <input type="hidden" name="businessId" value="@id" /> }
     <label>Fecha<input type="date" name="date" value="@_anchor.ToString("yyyy-MM-dd")" required /></label>
     <label>Período<select name="period">
+        <option value="day" selected="@IsDaily">Día</option>
         <option value="week" selected="@(_mode == "week")">Semana</option>
         <option value="fortnight" selected="@(_mode == "fortnight")">15 días</option>
         <option value="month" selected="@(_mode == "month")">Mes</option>
@@ -37,39 +38,64 @@ else
     <section class="admin-panel admin-schedule" aria-labelledby="schedule-grid">
     <div class="admin-panel-heading">
         <div>
-            <h2 id="schedule-grid">@_start.ToString("dd MMM yyyy", Attendance.Spanish) – @_start.AddDays(_count - 1).ToString("dd MMM yyyy", Attendance.Spanish)</h2>
+            <h2 id="schedule-grid">@PeriodTitle</h2>
             <small>Total cerrado @Hours(_schedule.SelectMany(row => row.Days).Sum(day => day.Worked.Ticks))</small>
         </div>
         <nav class="toolbar admin-panel-actions" aria-label="Navegación del período">
-            <a class="button chip icon-button" href="@PeriodLink(-1)" aria-label="Período anterior"><UiIcon Name="previous" /></a>
+            <a class="button chip icon-button" href="@PeriodLink(-1)" aria-label="@(IsDaily ? "Día anterior" : "Período anterior")"><UiIcon Name="previous" /></a>
             <a class="button chip" href="@PeriodLink(0)">Hoy</a>
-            <a class="button chip icon-button" href="@PeriodLink(1)" aria-label="Período siguiente"><UiIcon Name="next" /></a>
+            <a class="button chip icon-button" href="@PeriodLink(1)" aria-label="@(IsDaily ? "Día siguiente" : "Período siguiente")"><UiIcon Name="next" /></a>
         </nav>
     </div>
-    <div class="gantt-shell" role="region" tabindex="0" aria-label="Línea de tiempo de asistencia">
-        <div class="gantt" style="@($"--days:{_count}")">
+    <div class="gantt-shell" role="region" tabindex="0" aria-labelledby="schedule-grid" data-gantt-start-hour="@_startHour">
+        <div class="gantt @(IsDaily ? "gantt-daily" : "")" style="@($"--columns:{(IsDaily ? HoursPerDay : _count)}")">
             <div class="gantt-row gantt-header">
                 <div class="gantt-person">Empleado</div>
                 <div class="gantt-track">
-                @foreach (var day in _days)
+                @if (IsDaily)
                 {
-                    <div class="gantt-cell @Weekend(day)"><strong>@day.ToString("dd")</strong><small>@day.ToString("ddd", Attendance.Spanish)</small></div>
+                    @for (var hour = 0; hour < HoursPerDay; hour++)
+                    {
+                        <div class="gantt-cell" data-hour="@hour"><time datetime="@($"{hour:D2}:00")">@($"{hour:D2}:00")</time></div>
+                    }
+                }
+                else
+                {
+                    @foreach (var day in _days)
+                    {
+                        <div class="gantt-cell @Weekend(day)"><strong>@day.ToString("dd")</strong><small>@day.ToString("ddd", Attendance.Spanish)</small></div>
+                    }
                 }
                 </div>
             </div>
             @foreach (var employee in _schedule)
             {
                 <div class="gantt-row">
-                    <div class="gantt-person"><strong>@employee.Staff.Name</strong><small>@employee.Staff.Username @(!employee.Staff.Active ? "· Inactivo" : "")</small></div>
+                    <div class="gantt-person">
+                        <strong>@employee.Staff.Name</strong><small>@employee.Staff.Username @(!employee.Staff.Active ? "· Inactivo" : "")</small>
+                        @if (IsDaily)
+                        {
+                            var day = employee.Days[0];
+                            var inProgress = ElapsedToday(day);
+                            <small class="gantt-total">@Hours((day.Worked + inProgress).Ticks) trabajados</small>
+                            @if (day.Segments.Any(segment => IsOngoingToday(segment, day)))
+                            {
+                                <small>@Hours(inProgress.Ticks) en curso</small>
+                            }
+                        }
+                    </div>
                     <div class="gantt-track">
                         @foreach (var day in employee.Days)
                         {
-                            <div class="gantt-cell @Weekend(day.Date)" aria-hidden="true"></div>
+                            @if (!IsDaily)
+                            {
+                                <div class="gantt-cell @Weekend(day.Date)" aria-hidden="true"></div>
+                            }
                             @foreach (var segment in day.Segments)
                             {
+                                var label = ShiftLabel(employee.Staff.Name, day, segment);
                                 <a class="gantt-block @(segment.Exit is null ? "pending" : "")" style="@BlockStyle(day.Date, segment)"
-                                   href="@($"#shift-{employee.Staff.Id}-{day.Date:yyyyMMdd}")" title="@ShiftLabel(employee.Staff.Name, segment)"
-                                   aria-label="@ShiftLabel(employee.Staff.Name, segment)"></a>
+                                   href="@($"#shift-{employee.Staff.Id}-{day.Date:yyyyMMdd}")" title="@label" aria-label="@label"></a>
                             }
                         }
                     </div>
@@ -91,14 +117,20 @@ else
                     <div class="toolbar shift-labels">
                         @foreach (var segment in day.Segments)
                         {
-                            <span class="badge @(segment.Exit is null ? "badge-pending" : "")">@segment.Entry.ToString("dd/MM HH:mm") → @(segment.Exit?.ToString("dd/MM HH:mm") ?? "Sin salida")</span>
+                            <span class="badge @(segment.Exit is null ? "badge-pending" : "")">@segment.Entry.ToString("dd/MM HH:mm") → @(segment.Exit?.ToString("dd/MM HH:mm") ?? (IsOngoingToday(segment, day) ? "En curso" : "Sin salida"))</span>
                         }
                         @foreach (var exit in day.UnmatchedExits)
                         {
                             <span class="badge badge-pending">@exit.ToString("HH:mm") · Salida sin entrada</span>
                         }
                     </div>
-                    <div class="list-data"><small>Horas cerradas</small><span>@Hours(day.Worked.Ticks)</span></div>
+                    <div class="list-data">
+                        <small>Horas cerradas</small><span>@Hours(day.Worked.Ticks)</span>
+                        @if (day.Segments.Any(segment => IsOngoingToday(segment, day)))
+                        {
+                            <small>Tiempo en curso</small><span>@Hours(ElapsedToday(day).Ticks)</span>
+                        }
+                    </div>
                 </article>
             }
         }
@@ -110,6 +142,7 @@ else
     </section>
 }
 @code {
+    private const int HoursPerDay = 24;
     [SupplyParameterFromQuery] public string? Date { get; set; }
     [SupplyParameterFromQuery] public string? Period { get; set; }
     [SupplyParameterFromQuery] public int? Employee { get; set; }
@@ -118,11 +151,16 @@ else
     private StaffRow[] _staff = [];
     private ScheduleRow[] _schedule = [];
     private DateOnly[] _days = [];
+    private DateOnly _today;
     private DateOnly _anchor;
     private DateOnly _start;
     private int _count;
-    private string _mode = "week";
+    private int? _startHour;
+    private string _mode = "day";
     private string? _failure;
+    private bool IsDaily => _mode == "day";
+    private string PeriodTitle => IsDaily ? _start.ToString("D", Attendance.Spanish)
+        : $"{_start.ToString("dd MMM yyyy", Attendance.Spanish)} – {_start.AddDays(_count - 1).ToString("dd MMM yyyy", Attendance.Spanish)}";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -135,20 +173,24 @@ else
             return;
         }
         _platformBusinessId = BusinessPanel.PlatformId(context, user);
+        _today = AttendanceService.LocalToday(business.TimeZoneId);
         _anchor = DateOnly.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor)
-            ? anchor : AttendanceService.LocalToday(business.TimeZoneId);
-        _mode = Period is "month" or "fortnight" ? Period : "week";
+            ? anchor : _today;
+        _mode = Period is "week" or "fortnight" or "month" ? Period : "day";
         (_start, _count) = _mode switch
         {
             "month" => (new DateOnly(_anchor.Year, _anchor.Month, 1), DateTime.DaysInMonth(_anchor.Year, _anchor.Month)),
             "fortnight" => (_anchor, 15),
-            _ => (_anchor.AddDays(-((int)_anchor.DayOfWeek + 6) % 7), 7)
+            "week" => (_anchor.AddDays(-((int)_anchor.DayOfWeek + 6) % 7), 7),
+            _ => (_anchor, 1)
         };
         _staff = await AttendanceService.Staff(business.Id, context.RequestAborted);
         try
         {
             _schedule = await AttendanceService.Timeline(business.Id, business.TimeZoneId, _start, _count, Employee, context.RequestAborted);
             _days = Enumerable.Range(0, _count).Select(i => _start.AddDays(i)).ToArray();
+            _startHour = IsDaily ? Math.Max(0, (int)(_schedule.SelectMany(row => row.Days[0].Segments)
+                .Select(segment => segment.StartMinute).DefaultIfEmpty(0).Min() / 60) - 1) : null;
         }
         catch (WebRuleException error) { _failure = error.Message; }
     }
@@ -157,7 +199,7 @@ else
         DateOnly value;
         try
         {
-            value = direction == 0 ? AttendanceService.LocalToday(_business!.TimeZoneId) : _mode == "month"
+            value = direction == 0 ? _today : _mode == "month"
                 ? _start.AddMonths(direction) : _start.AddDays(direction * _count);
         }
         catch (ArgumentOutOfRangeException) { value = _start; }
@@ -171,7 +213,12 @@ else
         var width = (segment.EndMinute - segment.StartMinute) * 100 / (_count * 1440);
         return FormattableString.Invariant($"left:{start:0.####}%;width:{width:0.####}%");
     }
-    private static string ShiftLabel(string name, AttendanceTimelineSegment segment) =>
-        $"{name} · Entrada {segment.Entry:dd/MM HH:mm} · {(segment.Exit is { } exit ? $"Salida {exit:dd/MM HH:mm}" : "Sin salida")}";
+    private bool IsOngoingToday(AttendanceTimelineSegment segment, AttendanceTimelineDay day) =>
+        IsDaily && day.Date == _today && segment.IsOngoing;
+    private TimeSpan ElapsedToday(AttendanceTimelineDay day) => IsDaily && day.Date == _today ? day.InProgress : TimeSpan.Zero;
+    private string ShiftLabel(string name, AttendanceTimelineDay day, AttendanceTimelineSegment segment) =>
+        $"{name} · Entrada {segment.Entry:dd/MM HH:mm} · "
+        + (segment.Exit is { } exit ? $"Salida {exit:dd/MM HH:mm}" : IsOngoingToday(segment, day) ? "En curso" : "Sin salida")
+        + (IsDaily ? $" · {Hours(segment.Duration.Ticks)}{(segment.Exit is null && !IsOngoingToday(segment, day) ? " sin confirmar" : "")}" : "");
     private static string Hours(long ticks) => $"{(int)TimeSpan.FromTicks(ticks).TotalHours} h {TimeSpan.FromTicks(ticks).Minutes:00} min";
 }

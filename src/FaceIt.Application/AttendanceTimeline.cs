@@ -11,17 +11,23 @@ public sealed record AttendanceTimelineDay(DateOnly Date, IReadOnlyList<Attendan
 {
     public TimeSpan Worked => TimeSpan.FromTicks(Segments.Where(segment => segment.Exit is not null)
         .Sum(segment => segment.Duration.Ticks));
+
+    public TimeSpan InProgress => TimeSpan.FromTicks(Segments.Where(segment => segment.IsOngoing)
+        .Sum(segment => segment.Duration.Ticks));
 }
 
 public sealed record AttendanceTimelineSegment(DateTimeOffset Entry, DateTimeOffset? Exit, double StartMinute,
-    double EndMinute, TimeSpan Duration, bool EntersOnDay, bool ExitsOnDay);
+    double EndMinute, TimeSpan Duration, bool EntersOnDay, bool ExitsOnDay)
+{
+    public bool IsOngoing { get; init; }
+}
 
 public static class AttendanceTimeline
 {
     public static IReadOnlyList<AttendanceTimelineDay> Build(DateOnly start, DateTime[] boundaries,
         IEnumerable<TimelinePunch> punches, TimeZoneInfo zone, DateTime nowUtc)
     {
-        var shifts = new List<(DateTime Entry, DateTime? Exit, DateTime VisibleUntil)>();
+        var shifts = new List<(DateTime Entry, DateTime? Exit, DateTime VisibleUntil, bool IsOngoing)>();
         var unmatchedExits = new List<DateTime>();
         DateTime? entry = null;
         foreach (var punch in punches)
@@ -29,12 +35,12 @@ public static class AttendanceTimeline
             if (punch.Kind == PunchKind.Entry)
             {
                 if (entry is { } previous)
-                    shifts.Add((previous, null, punch.OccurredUtc));
+                    shifts.Add((previous, null, punch.OccurredUtc, false));
                 entry = punch.OccurredUtc;
             }
             else if (entry is { } opened)
             {
-                shifts.Add((opened, punch.OccurredUtc, punch.OccurredUtc));
+                shifts.Add((opened, punch.OccurredUtc, punch.OccurredUtc, false));
                 entry = null;
             }
             else
@@ -44,7 +50,7 @@ public static class AttendanceTimeline
         }
 
         if (entry is { } pending)
-            shifts.Add((pending, null, nowUtc > pending ? nowUtc : pending));
+            shifts.Add((pending, null, nowUtc > pending ? nowUtc : pending, true));
 
         DateTimeOffset Local(DateTime utc) => TimeZoneInfo.ConvertTime(
             new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), zone);
@@ -73,7 +79,7 @@ public static class AttendanceTimeline
                 var startMinute = Math.Min(wallStart, wallEnd);
                 var endMinute = Math.Max(wallStart, wallEnd);
                 segments.Add(new AttendanceTimelineSegment(localEntry, localExit, startMinute, endMinute,
-                    clippedEnd - clippedStart, enters, exits));
+                    clippedEnd - clippedStart, enters, exits) { IsOngoing = shift.IsOngoing });
             }
 
             days.Add(new AttendanceTimelineDay(date, segments,
