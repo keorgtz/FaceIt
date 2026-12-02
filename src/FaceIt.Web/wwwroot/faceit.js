@@ -145,9 +145,8 @@ for (const panel of document.querySelectorAll("[data-camera-panel]")) {
   const input = panel.querySelector("[data-camera-device]");
   const label = panel.querySelector("[data-device-label]");
   const open = panel.querySelector("[data-camera-open]");
-  const submit = panel.querySelector("[data-camera-submit]");
   const status = panel.querySelector("[data-camera-status]");
-  const automatic = panel.hasAttribute("data-camera-automatic");
+  const isPunch = form === punchForm;
   let stream;
   let camera;
   let timer;
@@ -164,7 +163,6 @@ for (const panel of document.querySelectorAll("[data-camera-panel]")) {
     stream = null;
     video.srcObject = null;
     view.hidden = true;
-    if (submit) submit.disabled = true;
     open.disabled = false;
     open.textContent = "Activar cámara";
   }
@@ -192,17 +190,16 @@ for (const panel of document.querySelectorAll("[data-camera-panel]")) {
       view.hidden = false;
       await video.play();
       if (camera !== controller) return;
-      if (submit) submit.disabled = false;
       open.disabled = false;
       open.textContent = "Apagar cámara";
       status.textContent = "Coloca el rostro dentro de la guía.";
-      if (automatic) {
-        deadline = setTimeout(() => {
-          stop();
-          status.textContent = "No se pudo identificar el rostro. Intenta otra vez o marca con contraseña.";
-        }, 22000);
-        timer = setTimeout(() => capture(controller), 450);
-      }
+      deadline = setTimeout(() => {
+        stop();
+        status.textContent = isPunch
+          ? "No se pudo identificar el rostro. Intenta otra vez o marca con contraseña."
+          : "No se obtuvo una captura válida. Ajusta la iluminación y activa la cámara de nuevo.";
+      }, 22000);
+      timer = setTimeout(() => capture(controller), 450);
       try {
         const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(item => item.kind === "videoinput" && item.deviceId);
         if (camera !== controller) return;
@@ -221,12 +218,10 @@ for (const panel of document.querySelectorAll("[data-camera-panel]")) {
   async function capture(controller) {
     if (camera !== controller || sending) return;
     if (!video.videoWidth || video.readyState < 2) {
-      if (automatic) timer = setTimeout(() => capture(controller), 350);
+      timer = setTimeout(() => capture(controller), 350);
       return;
     }
     sending = true;
-    if (submit) submit.disabled = true;
-    if (!automatic) status.textContent = "Procesando el rostro…";
     try {
       const photo = await readPhoto(video);
       if (camera !== controller) return;
@@ -234,29 +229,26 @@ for (const panel of document.querySelectorAll("[data-camera-panel]")) {
       const result = await send(form, photo, controller.signal);
       if (!result || camera !== controller) return;
       if (result.pending) {
-        status.textContent = result.message;
+        if (status.textContent !== result.message) status.textContent = result.message;
         timer = setTimeout(() => capture(controller), 850);
       } else if (result.accepted) {
         stop();
-        if (automatic) showPunch(result);
+        if (isPunch) showPunch(result);
         else {
           const destination = new URL(result.path, location.origin);
           destination.searchParams.set("aviso", result.message);
           location.assign(destination);
         }
       } else {
-        if (automatic) stop();
+        stop();
         status.textContent = result.message || "No se pudo completar la solicitud.";
       }
     } catch (error) {
       if (camera !== controller || error.name === "AbortError") return;
-      if (automatic) stop();
+      stop();
       status.textContent = "No se pudo procesar el rostro. Revisa la conexión y vuelve a intentar.";
     } finally {
-      if (camera === controller) {
-        sending = false;
-        if (submit) submit.disabled = !stream;
-      }
+      if (camera === controller) sending = false;
     }
   }
 
@@ -276,7 +268,6 @@ for (const panel of document.querySelectorAll("[data-camera-panel]")) {
   form.closest("dialog")?.addEventListener("close", stop);
   addEventListener("pagehide", stop);
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
-  submit?.addEventListener("click", () => { if (camera && form.reportValidity()) capture(camera); });
 }
 
 addEventListener("pageshow", event => { if (event.persisted) location.reload(); });

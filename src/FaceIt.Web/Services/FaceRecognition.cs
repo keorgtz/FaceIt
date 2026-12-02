@@ -84,7 +84,7 @@ public sealed class FaceRecognition(IConfiguration config, IWebHostEnvironment e
         catch (Exception error) when (error is OpenCVException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException or IOException)
         {
             log.LogError(error, "Face recognition CPU initialization or inference failed");
-            throw new WebRuleException("El reconocimiento facial no está disponible. Usa la contraseña.");
+            throw new WebRuleException("El reconocimiento facial no está disponible en este momento.");
         }
         finally { _gate.Release(); }
     }

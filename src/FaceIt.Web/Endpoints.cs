@@ -299,18 +299,22 @@ public static class Endpoints
     {
         var actor = SessionAccount.Read(context.User);
         var businessId = StaffBusiness(context, actor);
-        if (!await limits.Allow("enroll", $"{actor.BusinessId}/{actor.Id}", 12, 60))
+        if (!await limits.Allow("enroll", $"{actor.BusinessId}/{actor.Id}", 90, 60))
             return Failure(context, "Espera un minuto antes de volver a intentar.", 429);
         var form = await context.Request.ReadFormAsync(ct);
         var id = Identifier(form, "id");
         var user = await db.Accounts.AsNoTracking().Include(x => x.Business).SingleOrDefaultAsync(x =>
             x.Id == id && x.BusinessId == businessId && x.IsActive && !x.Business.IsPlatform, ct)
             ?? throw new WebRuleException("El usuario no está disponible en este negocio.");
-        var administrator = await accounts.SessionMember(actor.Id, actor.BusinessId, actor.SessionVersion, ct)
-            ?? throw new WebRuleException("Tu sesión cambió. Vuelve a iniciar sesión.");
         if (!user.Business.FaceEnabled) throw new WebRuleException("El negocio desactivó el registro facial.");
-        if (!accounts.Verify(administrator, Field(form, "password"))) throw new WebRuleException("La contraseña no coincide.");
-        var captured = await recognition.Capture(form.Files.GetFile("photo"), ct);
+
+        float[] captured;
+        try { captured = await recognition.Capture(form.Files.GetFile("photo"), ct); }
+        catch (FaceFrameException error) { return PendingFace(context, error.Message); }
+
+        if ((await accounts.SessionMember(actor.Id, actor.BusinessId, actor.SessionVersion, ct))?.Role != actor.Role)
+            return Failure(context, "Tu sesión cambió. Vuelve a iniciar sesión.", 401);
+
         var protectedFace = recognition.Protect(user, captured);
         if (await db.UpdateAuditedAsync(db.Accounts.Where(x => x.BusinessId == businessId && x.Id == id && x.IsActive &&
             x.Business.FaceEnabled && x.SessionVersion == user.SessionVersion),

@@ -1,4 +1,4 @@
-<div data-camera-panel data-camera-automatic="@(Automatic ? "true" : null)" class="camera-panel">
+<div data-camera-panel class="camera-panel">
     <label class="camera-select" hidden data-device-label>Cámara
         <select data-camera-device></select>
     </label>
@@ -8,15 +8,6 @@
     </div>
     <div class="toolbar">
         <button type="button" class="button chip" data-camera-open>Activar cámara</button>
-        @if (!Automatic)
-        {
-            <button type="button" class="button primary" data-camera-submit disabled>@Action</button>
-        }
     </div>
     <p class="muted compact" data-camera-status role="status">La cámara se activa cuando la solicites.</p>
 </div>
-
-@code {
-    [Parameter] public string Action { get; set; } = "Capturar";
-    [Parameter] public bool Automatic { get; set; }
-}
