@@ -1,0 +1,83 @@
+@page "/personal"
+@attribute [Authorize(Policy = Accounts.ManagePolicy)]
+@inject Attendance AttendanceService
+@inject IHttpContextAccessor Http
+<PageTitle>Personal · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Personal</h1><p>Usuarios administradores y empleados de @CurrentBusiness.</p></header>
+<div class="catalog-grid">
+    <section class="catalog" aria-label="Usuarios">
+        <form class="card filter-bar" method="get">
+            <label>Buscar usuario<input type="search" name="q" maxlength="80" value="@Search" placeholder="Nombre o usuario" /></label>
+            <label>Estado
+                <select name="state"><option value="">Todos</option><option value="active" selected="@(State == "active")">Activos</option><option value="inactive" selected="@(State == "inactive")">Inactivos</option></select>
+            </label>
+            <button type="submit" class="button chip">Filtrar</button>
+            <a class="button chip" href="/personal">Nuevo usuario</a>
+        </form>
+        @if (_people.Length == 0) { <p class="card muted">No hay usuarios con estos filtros.</p> }
+        @foreach (var person in _people)
+        {
+            <article class="list-card @(person.Id == _edit?.Id ? "selected" : "")">
+                <span class="icon-badge" aria-hidden="true">◉</span>
+                <div class="list-main"><strong>@person.Name</strong><small>@person.Username</small></div>
+                <div class="list-data"><small>Rol</small><span>@(person.Role == WebRole.BusinessAdmin ? "Administrador" : "Empleado")</span></div>
+                <span class="badge @(person.Active ? "badge-active" : "badge-muted")">@(person.Active ? "Activo" : "Inactivo")</span>
+                <a class="button chip" href="@($"/personal?edit={person.Id}")">Editar<span class="sr-only"> @person.Name</span></a>
+            </article>
+        }
+    </section>
+    <section class="card editor">
+        <h2>@(_edit is null ? "Nuevo usuario" : "Editar usuario")</h2>
+        <form class="form-stack" action="/api/v1/staff/save" method="post">
+            <AntiforgeryToken />
+            <input type="hidden" name="id" value="@_edit?.Id" />
+            <label>Nombre completo<input name="name" value="@_edit?.Name" required maxlength="100" /></label>
+            <label>Usuario<input name="username" value="@_edit?.Username" required minlength="2" maxlength="32" spellcheck="false" /></label>
+            <label>@(_edit is null ? "Contraseña inicial" : "Nueva contraseña opcional")
+                <input name="password" type="password" required="@(_edit is null)" minlength="8" maxlength="128" autocomplete="new-password" />
+            </label>
+            <label>Rol
+                <select name="role">
+                    <option value="@nameof(WebRole.Employee)" selected="@(_edit?.Role != WebRole.BusinessAdmin)">Empleado</option>
+                    <option value="@nameof(WebRole.BusinessAdmin)" selected="@(_edit?.Role == WebRole.BusinessAdmin)">Administrador</option>
+                </select>
+            </label>
+            <label class="check-label"><input type="checkbox" name="active" value="true" checked="@(_edit?.Active ?? true)" /> Usuario activo</label>
+            <button class="button primary" type="submit">Guardar usuario</button>
+        </form>
+        @if (_edit is { } selected)
+        {
+            <hr />
+            <p class="muted">@(selected.Face ? "Rostro registrado." : "Rostro pendiente de registro por el usuario.")</p>
+            @if (selected.Face)
+            {
+                <form action="/api/v1/staff/clear-face" method="post" data-confirm="¿Quitar el registro facial de este usuario?">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="id" value="@selected.Id" />
+                    <button class="button secondary" type="submit">Quitar rostro</button>
+                </form>
+            }
+        }
+    </section>
+</div>
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
+    [SupplyParameterFromQuery(Name = "state")] public string? State { get; set; }
+    [SupplyParameterFromQuery(Name = "edit")] public int? EditId { get; set; }
+    private StaffRow[] _people = [];
+    private StaffRow? _edit;
+    private string CurrentBusiness = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var context = Http.HttpContext!;
+        var user = SessionAccount.Read(context.User);
+        CurrentBusiness = user.BusinessName;
+        var people = await AttendanceService.Staff(user.BusinessId, context.RequestAborted);
+        _edit = people.FirstOrDefault(x => x.Id == EditId);
+        var search = Search?.Trim() ?? "";
+        _people = people.Where(x => (State switch { "active" => x.Active, "inactive" => !x.Active, _ => true }) &&
+            (Attendance.Spanish.CompareInfo.IndexOf(x.Name, search, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0 ||
+            x.Username.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+}

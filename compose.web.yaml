@@ -1,0 +1,96 @@
+name: faceit-web
+
+x-app: &app
+  image: endevour-faceit-web:${FACEIT_VERSION:-0.1.0}
+  platform: linux/amd64
+  build:
+    context: .
+    dockerfile: Dockerfile.web
+  environment:
+    ASPNETCORE_ENVIRONMENT: Production
+    AllowedHosts: "${FACEIT_HOST:?Configura FACEIT_HOST};127.0.0.1;localhost"
+    ConnectionStrings__FaceIt: "Host=db;Database=faceit;Username=faceit;Password=${FACEIT_POSTGRES_PASSWORD:?Configura FACEIT_POSTGRES_PASSWORD}"
+    ConnectionStrings__Redis: "redis:6379,password=${FACEIT_REDIS_PASSWORD:?Configura FACEIT_REDIS_PASSWORD},abortConnect=false"
+    Proxy__TrustedNetwork: "${FACEIT_PRIVATE_SUBNET:-10.217.71.0/24}"
+  volumes:
+    - keys:/var/lib/faceit/keys
+  networks: [private]
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: faceit
+      POSTGRES_USER: faceit
+      POSTGRES_PASSWORD: "${FACEIT_POSTGRES_PASSWORD:?Configura FACEIT_POSTGRES_PASSWORD}"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U faceit -d faceit"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+    networks: [private]
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: "${FACEIT_REDIS_PASSWORD:?Configura FACEIT_REDIS_PASSWORD}"
+    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+    networks: [private]
+  migrate:
+    <<: *app
+    command: [--migrate]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__FaceIt: "Host=db;Database=faceit;Username=faceit;Password=${FACEIT_POSTGRES_PASSWORD:?Configura FACEIT_POSTGRES_PASSWORD}"
+      ConnectionStrings__Redis: "redis:6379,password=${FACEIT_REDIS_PASSWORD:?Configura FACEIT_REDIS_PASSWORD},abortConnect=false"
+      Bootstrap__Username: "${FACEIT_BOOTSTRAP_USER:-admin}"
+      Bootstrap__Password: "${FACEIT_BOOTSTRAP_PASSWORD:-}"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  app:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "4", "http://127.0.0.1:8080/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    volumes:
+      - ./deploy/faceit-web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app: { condition: service_healthy }
+    networks:
+      private:
+      proxy:
+        aliases: [faceit-web]
+
+volumes:
+  postgres:
+  redis:
+  keys:
+
+networks:
+  private:
+    internal: true
+    ipam:
+      config:
+        - subnet: "${FACEIT_PRIVATE_SUBNET:-10.217.71.0/24}"
+  proxy:
+    external: true

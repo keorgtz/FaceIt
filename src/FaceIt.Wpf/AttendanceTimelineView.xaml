@@ -1,0 +1,117 @@
+<UserControl x:Class="FaceIt.Wpf.AttendanceTimelineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:scheduler="clr-namespace:MeridianUI.Controls.Scheduler;assembly=FaceIt.MeridianScheduler"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             Language="es-MX" Background="{DynamicResource CanvasBrush}">
+    <UserControl.Resources>
+        <Style x:Key="PeriodChip" TargetType="RadioButton" BasedOn="{StaticResource MaterialDesignRadioButton}">
+            <Setter Property="Background" Value="{DynamicResource ChipBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Chip" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                                BorderThickness="1" CornerRadius="9" SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource ActionBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ActionTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="3*" MinHeight="135" />
+            <RowDefinition Height="8" /><RowDefinition Height="*" MinHeight="65" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="Jornadas de empleados" FontSize="20" FontWeight="Bold" Margin="0,0,0,10" />
+        <Border Grid.Row="1" Style="{StaticResource CatalogPanel}">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
+                        <Button Click="Previous" Style="{StaticResource ChipButton}" Width="34" Padding="0" Margin="0,0,6,0"
+                                ToolTip="Periodo anterior" AutomationProperties.Name="Periodo anterior"><md:PackIcon Kind="ChevronLeft" Width="20" Height="20" /></Button>
+                        <Button Content="Hoy" Click="Today" Style="{StaticResource ChipButton}" Margin="0,0,6,0" />
+                        <Button Click="Next" Style="{StaticResource ChipButton}" Width="34" Padding="0" Margin="0,0,10,0"
+                                ToolTip="Periodo siguiente" AutomationProperties.Name="Periodo siguiente"><md:PackIcon Kind="ChevronRight" Width="20" Height="20" /></Button>
+                        <DatePicker x:Name="AnchorDate" Width="145" Height="40" Padding="8,0" VerticalContentAlignment="Center" SelectedDateChanged="PeriodChanged" DateValidationError="InvalidDate"
+                                    Style="{StaticResource MaterialDesignOutlinedDatePicker}" Foreground="{DynamicResource TextBrush}"
+                                    md:HintAssist.Hint="Fecha" md:HintAssist.HintPaddingBrush="{DynamicResource SurfaceBrush}"
+                                    AutomationProperties.Name="Fecha del periodo" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
+                        <RadioButton x:Name="Week" Style="{StaticResource PeriodChip}" GroupName="TimelinePeriod"
+                                     IsChecked="True" Checked="PeriodChanged" Content="Semana" />
+                        <RadioButton x:Name="Fortnight" Style="{StaticResource PeriodChip}" GroupName="TimelinePeriod"
+                                     Checked="PeriodChanged" Content="15 días" />
+                        <RadioButton x:Name="Month" Style="{StaticResource PeriodChip}" GroupName="TimelinePeriod"
+                                     Checked="PeriodChanged" Content="Mes" />
+                    </StackPanel>
+                    <ComboBox x:Name="EmployeePicker" Width="225" MinHeight="40" Margin="0,0,8,4" DisplayMemberPath="Label"
+                              IsTextSearchEnabled="True" TextSearch.TextPath="Label" SelectionChanged="PeriodChanged"
+                              md:HintAssist.Hint="Empleado" AutomationProperties.Name="Empleado" />
+                    <Button Click="Refresh" Style="{StaticResource ChipButton}" Width="34" Padding="0" Margin="0,0,0,4"
+                            ToolTip="Actualizar jornada" AutomationProperties.Name="Actualizar jornada"><md:PackIcon Kind="Refresh" Width="18" Height="18" /></Button>
+                </WrapPanel>
+                <TextBlock x:Name="TimelineStatus" Style="{StaticResource MutedText}" Margin="2,5,0,0" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </Border>
+
+        <scheduler:MeridianScheduler x:Name="WorkScheduler" Grid.Row="2" Margin="0,8,0,0"
+                                     CategoriesHeader="Empleado" CategoryColumnWidth="164"
+                                     HeaderHeight="58" MinRowHeight="54" MaxRowHeight="70" MinColumnWidth="56" MinimumItemWidth="3"
+                                     Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SeparatorBrush}"
+                                     SchedulerLinesColor="{DynamicResource SeparatorBrush}"
+                                     CanRelocateItems="False" CanResizeItems="False" CRUDFloatingMenu="False"
+                                     ItemClicked="ShowShift" Visibility="Collapsed" AutomationProperties.Name="Gantt de jornadas" />
+        <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                      Height="4" Background="{DynamicResource SeparatorBrush}" ResizeDirection="Rows"
+                      ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Cambiar altura del Gantt y el detalle" />
+        <ListBox x:Name="DayDetails" Grid.Row="4" Style="{StaticResource ListCards}"
+                 AutomationProperties.Name="Entradas y salidas por día">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="14,9">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition /><ColumnDefinition Width="90" /></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Label}" Style="{StaticResource CardValue}" />
+                            <TextBlock Text="{Binding EmployeeLabel}" Style="{StaticResource CardValue}" Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Labels}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource CanvasBrush}" CornerRadius="6" Padding="6,2" Margin="0,1,6,1">
+                                        <TextBlock Text="{Binding}" Foreground="{DynamicResource TextBrush}" FontSize="11.5" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Grid.Column="2" Text="{Binding Total}" Style="{StaticResource CardValue}"
+                                   VerticalAlignment="Center" HorizontalAlignment="Right" ToolTip="Total de turnos cerrados del día" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

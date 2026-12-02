@@ -1,0 +1,24 @@
+@page "/error"
+@using System.Diagnostics
+
+<PageTitle>Error · Endevour FaceIt</PageTitle>
+
+<section class="card narrow">
+    <h1>No se pudo completar la solicitud</h1>
+    <p>Intenta de nuevo. Si el problema continúa, comparte el identificador con soporte.</p>
+    @if (!string.IsNullOrEmpty(RequestId))
+    {
+        <p>Identificador <code>@RequestId</code></p>
+    }
+    <a class="button secondary" href="/">Volver al inicio</a>
+</section>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

@@ -1,0 +1,41 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
+WORKDIR /source
+COPY Directory.Build.props ./
+COPY src/FaceIt.Domain/FaceIt.Domain.csproj src/FaceIt.Domain/
+COPY src/FaceIt.Application/FaceIt.Application.csproj src/FaceIt.Application/
+COPY src/FaceIt.Web/FaceIt.Web.csproj src/FaceIt.Web/
+RUN dotnet restore src/FaceIt.Web/FaceIt.Web.csproj -r linux-x64
+COPY src/FaceIt.Domain/ src/FaceIt.Domain/
+COPY src/FaceIt.Application/ src/FaceIt.Application/
+COPY src/FaceIt.Web/ src/FaceIt.Web/
+COPY src/FaceIt.Infrastructure/AttendanceReportExporter.cs src/FaceIt.Infrastructure/
+RUN dotnet publish src/FaceIt.Web/FaceIt.Web.csproj -c Release -r linux-x64 --self-contained false --no-restore -o /publish
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS models
+WORKDIR /models
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+ARG OPENCV_ZOO_REVISION=48b10fa505aeb51fbd127fc60a5c660040e823b7
+RUN set -eu; \
+    root="https://media.githubusercontent.com/media/opencv/opencv_zoo/${OPENCV_ZOO_REVISION}/models"; \
+    curl -fLSs --retry 3 --connect-timeout 20 --max-time 180 "${root}/face_detection_yunet/face_detection_yunet_2023mar.onnx" -o face_detection_yunet_2023mar.onnx; \
+    curl -fLSs --retry 3 --connect-timeout 20 --max-time 180 "${root}/face_recognition_sface/face_recognition_sface_2021dec.onnx" -o face_recognition_sface_2021dec.onnx; \
+    printf '%s\n' \
+      '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4  face_detection_yunet_2023mar.onnx' \
+      '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79  face_recognition_sface_2021dec.onnx' | sha256sum -c -
+COPY src/FaceIt.Wpf/Models/*.LICENSE.txt ./
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends curl fonts-dejavu-core libgtk-3-0t64 libatomic1 libdrm2 tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o app -g app -m 0700 /var/lib/faceit/keys \
+    && install -o app -g app -m 0600 /dev/null /var/lib/faceit/keys/.keep
+WORKDIR /app
+COPY --from=build /publish ./
+COPY --from=models /models ./Models/
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    DataProtection__KeysPath=/var/lib/faceit/keys \
+    OPENCV_IO_MAX_IMAGE_PIXELS=640000
+EXPOSE 8080
+USER app
+ENTRYPOINT ["dotnet", "FaceIt.Web.dll"]

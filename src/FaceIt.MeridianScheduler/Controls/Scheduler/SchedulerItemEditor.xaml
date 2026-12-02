@@ -1,0 +1,176 @@
+<Window x:Class="MeridianUI.Controls.Scheduler.SchedulerItemEditor"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+        mc:Ignorable="d"
+        Title="Edit Item" Height="700" Width="460"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent">
+
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="6">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="DatePicker">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        </Style>
+        <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,5"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="White"
+            BorderBrush="#52B1FA"
+            BorderThickness="2"
+            CornerRadius="12">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.22"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/> <!-- Titlebar -->
+                <RowDefinition Height="*"/>    <!-- Form -->
+                <RowDefinition Height="Auto"/> <!-- Footer -->
+            </Grid.RowDefinitions>
+
+            <!-- Titlebar -->
+            <Border Grid.Row="0" Background="{DynamicResource ChipBrush}"
+                    CornerRadius="10,10,0,0" Padding="18,14">
+                <StackPanel Orientation="Horizontal">
+                    <md:PackIcon Kind="CalendarEdit" Width="18" Height="18"
+                                              Foreground="{DynamicResource LinkBrush}"
+                                              Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding TitleText, FallbackValue='Editar elemento'}"
+                               FontFamily="Montserrat" FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource TextBrush}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Form -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="18,16">
+
+                    <!-- Title -->
+                    <TextBlock Text="Título" Style="{StaticResource FieldLabelStyle}"/>
+                    <TextBox Text="{Binding Item.Title}" Margin="0,0,0,14"/>
+
+                    <!-- Subtitle -->
+                    <TextBlock Text="Subtítulo" Style="{StaticResource FieldLabelStyle}"/>
+                    <TextBox Text="{Binding Item.Subtitle}" Margin="0,0,0,14"/>
+
+                    <!-- Start / End Date -->
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Fecha inicial" Style="{StaticResource FieldLabelStyle}"/>
+                            <DatePicker SelectedDate="{Binding Item.StartDate}" HorizontalAlignment="Stretch"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Fecha final" Style="{StaticResource FieldLabelStyle}"/>
+                            <DatePicker SelectedDate="{Binding Item.EndDate}" HorizontalAlignment="Stretch"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Category -->
+                    <TextBlock Text="Categoría" Style="{StaticResource FieldLabelStyle}"/>
+                    <ComboBox ItemsSource="{Binding Categories}"
+                              SelectedValue="{Binding Item.CategoryId}"
+                              SelectedValuePath="Id" DisplayMemberPath="Name"
+                              Margin="0,0,0,14" HorizontalAlignment="Stretch"/>
+
+                    <!-- Appearance -->
+                    <TextBlock Text="APARIENCIA (nombre de color o hex)" Style="{StaticResource FieldLabelStyle}" Margin="0,4,0,8"/>
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Grid.Column="0">
+                            <TextBlock Text="Fondo" Style="{StaticResource FieldLabelStyle}" FontWeight="Normal"/>
+                            <TextBox Text="{Binding Item.BackgroundColor}" Padding="8,6"/>
+                        </StackPanel>
+                        <StackPanel Grid.Row="0" Grid.Column="2">
+                            <TextBlock Text="Texto título" Style="{StaticResource FieldLabelStyle}" FontWeight="Normal"/>
+                            <TextBox Text="{Binding Item.ForegroundColor}" Padding="8,6"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2" Grid.Column="0">
+                            <TextBlock Text="Texto subtítulo" Style="{StaticResource FieldLabelStyle}" FontWeight="Normal"/>
+                            <TextBox Text="{Binding Item.SubtitleColor}" Padding="8,6"/>
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="2">
+                            <TextBlock Text="Acento" Style="{StaticResource FieldLabelStyle}" FontWeight="Normal"/>
+                            <TextBox Text="{Binding Item.AccentColor}" Padding="8,6"/>
+                        </StackPanel>
+                    </Grid>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer -->
+            <Border Grid.Row="2" Background="{DynamicResource ChipBrush}"
+                    CornerRadius="0,0,10,10" Padding="18,14">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="CANCELAR" Click="Cancel_Click"
+                            Background="Transparent" BorderThickness="1"
+                            BorderBrush="#EF4444" Foreground="#EF4444"
+                            Padding="16,9" Margin="0,0,10,0" Cursor="Hand" FontWeight="SemiBold">
+                        <Button.Resources>
+                            <Style TargetType="Border"><Setter Property="CornerRadius" Value="8"/></Style>
+                        </Button.Resources>
+                    </Button>
+
+                    <Button Content="GUARDAR" Click="Save_Click"
+                            Background="{DynamicResource LinkBrush}"
+                            Foreground="White" BorderThickness="0"
+                            Padding="18,9" Cursor="Hand" FontWeight="SemiBold">
+                        <Button.Resources>
+                            <Style TargetType="Border"><Setter Property="CornerRadius" Value="8"/></Style>
+                        </Button.Resources>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

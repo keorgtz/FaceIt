@@ -1,0 +1,36 @@
+@page "/rostro"
+@attribute [Authorize(Policy = Accounts.BusinessPolicy)]
+@inject FaceItDb Db
+@inject IHttpContextAccessor Http
+<PageTitle>Mi rostro · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Mi rostro</h1><p>Registro facial para marcar asistencia</p></header>
+<section class="card narrow">
+    @if (_enabled)
+    {
+        <h2>@(_registered ? "Actualizar rostro" : "Registrar rostro")</h2>
+        <p class="muted">Coloca el rostro dentro de la guía. FaceIt guarda la plantilla facial cifrada de tu cuenta.</p>
+        <form class="form-stack" action="/api/v1/face/enroll" method="post" data-face-enroll>
+            <AntiforgeryToken />
+            <label>Confirma tu contraseña<input type="password" name="password" autocomplete="current-password" required maxlength="128" /></label>
+            <CameraPanel Action="Guardar rostro" />
+        </form>
+    }
+    else
+    {
+        <p>El administrador de tu negocio desactivó el reconocimiento facial.</p>
+        <a class="button secondary" href="/">Volver al reloj</a>
+    }
+</section>
+@code {
+    private bool _enabled;
+    private bool _registered;
+    protected override async Task OnInitializedAsync()
+    {
+        var context = Http.HttpContext!;
+        var user = SessionAccount.Read(context.User);
+        var face = await Db.Accounts.AsNoTracking().Where(x => x.BusinessId == user.BusinessId && x.Id == user.Id)
+            .Select(x => new { x.Business.FaceEnabled, Registered = x.ProtectedFace != null }).SingleAsync(context.RequestAborted);
+        _enabled = face.FaceEnabled;
+        _registered = face.Registered;
+    }
+}

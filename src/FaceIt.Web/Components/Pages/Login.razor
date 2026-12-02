@@ -1,0 +1,20 @@
+@page "/login"
+@attribute [AllowAnonymous]
+<PageTitle>Iniciar sesión · Endevour FaceIt</PageTitle>
+<div class="login-grid">
+    <section class="card clock-card login-art">
+        <h1>Control de asistencia</h1>
+        <p>Accede al reloj checador de tu negocio.</p>
+        <ClockWaves />
+    </section>
+    <section class="card login-form">
+        <h2>Iniciar sesión</h2>
+        <form class="form-stack" action="/api/v1/session/login" method="post">
+            <AntiforgeryToken />
+            <label>Código de negocio<input name="business" required maxlength="48" autocapitalize="none" spellcheck="false" placeholder="Ej. hotel-centro" /></label>
+            <label>Usuario<input name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false" /></label>
+            <label>Contraseña<input name="password" type="password" autocomplete="current-password" required maxlength="128" /></label>
+            <button class="button primary" type="submit">Entrar</button>
+        </form>
+    </section>
+</div>

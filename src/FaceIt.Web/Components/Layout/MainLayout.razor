@@ -1,0 +1,50 @@
+@inherits LayoutComponentBase
+<a class="skip-link" href="#contenido">Ir al contenido</a>
+<header class="topbar">
+    <div class="frame topbar-inner">
+        <a class="brand" href="/">
+            <img src="/icon-192.png" alt="" width="40" height="40" />
+            <span><strong>Endevour FaceIt</strong><small>Reloj checador · KeorSoft</small></span>
+        </a>
+        <div class="toolbar">
+            <button class="button chip theme-control" type="button" data-theme-toggle aria-pressed="false">Tema oscuro</button>
+            <AuthorizeView>
+                <Authorized>
+                    <a class="button chip" href="/mi-cuenta">Mi cuenta</a>
+                    <form method="post" action="/api/v1/session/logout">
+                        <AntiforgeryToken />
+                        <button class="button chip" type="submit">Cerrar sesión</button>
+                    </form>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</header>
+<main id="contenido" class="frame main-content">
+    <AuthorizeView>
+        <Authorized Context="session">
+            <nav class="tabs" aria-label="Navegación principal">
+                @if (session.User.IsInRole(nameof(WebRole.PlatformAdmin)))
+                {
+                    <NavLink href="/negocios">Negocios</NavLink>
+                }
+                else
+                {
+                    <NavLink href="/" Match="NavLinkMatch.All">Reloj checador</NavLink>
+                    <NavLink href="/rostro">Mi rostro</NavLink>
+                    @if (session.User.IsInRole(nameof(WebRole.BusinessAdmin)))
+                    {
+                        <NavLink href="/personal">Personal</NavLink>
+                        <NavLink href="/registros">Registros</NavLink>
+                        <NavLink href="/jornadas">Línea de tiempo</NavLink>
+                        <NavLink href="/reportes">Reportes</NavLink>
+                        <NavLink href="/configuracion">Configuración</NavLink>
+                    }
+                }
+            </nav>
+        </Authorized>
+    </AuthorizeView>
+    <FlashNotice />
+    @Body
+</main>
+<footer class="footer"><div class="frame">Endevour FaceIt <span>· KeorSoft</span></div></footer>

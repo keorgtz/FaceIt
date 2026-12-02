@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#F4F8FF" />
+    <link rel="stylesheet" href="@($"/app.css?v={Version}")" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <HeadOutlet />
+</head>
+<body>
+    <Routes />
+    <script src="@($"/faceit.js?v={Version}")" defer></script>
+</body>
+</html>
+
+@code {
+    private static string Version => typeof(App).Assembly.GetName().Version!.ToString(3);
+}

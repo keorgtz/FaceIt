@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FaceIt.Application/FaceIt.Application.csproj" />
+    <Project Path="src/FaceIt.Domain/FaceIt.Domain.csproj" />
+    <Project Path="src/FaceIt.Infrastructure/FaceIt.Infrastructure.csproj" />
+    <Project Path="src/FaceIt.MeridianScheduler/FaceIt.MeridianScheduler.csproj" />
+    <Project Path="src/FaceIt.Wpf/FaceIt.Wpf.csproj" />
+    <Project Path="src/FaceIt.Web/FaceIt.Web.csproj" />
+  </Folder>
+</Solution>

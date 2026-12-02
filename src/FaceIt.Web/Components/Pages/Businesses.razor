@@ -1,0 +1,49 @@
+@page "/negocios"
+@attribute [Authorize(Policy = Accounts.PlatformPolicy)]
+@inject FaceItDb Db
+@inject IHttpContextAccessor Http
+<PageTitle>Negocios · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Negocios</h1><p>Administra los espacios de asistencia y su acceso.</p></header>
+<div class="catalog-grid">
+    <section class="catalog" aria-label="Negocios registrados">
+        @if (_businesses.Length == 0)
+        {
+            <p class="card muted">Todavía no hay negocios registrados.</p>
+        }
+        @foreach (var business in _businesses)
+        {
+            <article class="list-card">
+                <span class="icon-badge" aria-hidden="true">▤</span>
+                <div class="list-main"><strong>@business.Name</strong><small>@business.Slug · @business.TimeZoneId</small></div>
+                <span class="badge @(business.IsActive ? "badge-active" : "badge-muted")">@(business.IsActive ? "Activo" : "Suspendido")</span>
+                <form action="/api/v1/business/state" method="post">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="id" value="@business.Id" />
+                    <input type="hidden" name="active" value="@(business.IsActive ? "false" : "true")" />
+                    <button class="button chip" type="submit">@(business.IsActive ? "Suspender" : "Habilitar")</button>
+                </form>
+            </article>
+        }
+    </section>
+    <section class="card editor">
+        <h2>Nuevo negocio</h2>
+        <form class="form-stack" method="post" action="/api/v1/business/create">
+            <AntiforgeryToken />
+            <label>Nombre del negocio<input name="name" required maxlength="100" /></label>
+            <label>Código de acceso<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,47}" maxlength="48" placeholder="hotel-centro" autocapitalize="none" /></label>
+            <label>Zona horaria<input name="timeZone" required maxlength="100" value="America/Mexico_City" /></label>
+            <fieldset class="form-stack">
+                <legend>Administrador inicial</legend>
+                <label>Nombre completo<input name="administrator" required maxlength="100" /></label>
+                <label>Usuario<input name="username" required minlength="2" maxlength="32" autocomplete="off" /></label>
+                <label>Contraseña<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" /></label>
+            </fieldset>
+            <button type="submit" class="button primary">Crear negocio</button>
+        </form>
+    </section>
+</div>
+@code {
+    private Business[] _businesses = [];
+    protected override async Task OnInitializedAsync() => _businesses = await Db.Businesses.AsNoTracking().Where(x => !x.IsPlatform)
+        .OrderBy(x => x.Name).ToArrayAsync(Http.HttpContext!.RequestAborted);
+}

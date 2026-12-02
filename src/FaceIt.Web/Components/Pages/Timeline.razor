@@ -1,0 +1,148 @@
+@page "/jornadas"
+@attribute [Authorize(Policy = Accounts.ManagePolicy)]
+@inject Attendance AttendanceService
+@inject IHttpContextAccessor Http
+<PageTitle>Línea de tiempo · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Jornadas de empleados</h1><p>@_session?.BusinessName</p></header>
+<form class="card filter-bar" method="get">
+    <label>Fecha<input type="date" name="date" value="@_anchor.ToString("yyyy-MM-dd")" required /></label>
+    <label>Período<select name="period">
+        <option value="week" selected="@(_mode == "week")">Semana</option>
+        <option value="fortnight" selected="@(_mode == "fortnight")">15 días</option>
+        <option value="month" selected="@(_mode == "month")">Mes</option>
+    </select></label>
+    <label>Empleado<select name="employee"><option value="">Todos los empleados</option>
+        @foreach (var person in _staff)
+        {
+            <option value="@person.Id" selected="@(person.Id == Employee)">@person.Name (@person.Username)</option>
+        }
+    </select></label>
+    <button type="submit" class="button chip">Consultar</button>
+    <div class="toolbar period-nav" aria-label="Navegación del período">
+        <a class="button chip" href="@PeriodLink(-1)" aria-label="Período anterior">‹</a>
+        <a class="button chip" href="@PeriodLink(0)">Hoy</a>
+        <a class="button chip" href="@PeriodLink(1)" aria-label="Período siguiente">›</a>
+    </div>
+</form>
+@if (_failure is { } error)
+{
+    <p class="notice error" role="alert">@error</p>
+}
+else
+{
+    <p class="muted timeline-summary">@_start.ToString("dd MMM yyyy", Attendance.Spanish) – @_start.AddDays(_count - 1).ToString("dd MMM yyyy", Attendance.Spanish) · Total cerrado @Hours(_schedule.SelectMany(row => row.Days).Sum(day => day.Worked.Ticks))</p>
+    <div class="gantt-shell" role="region" tabindex="0" aria-label="Línea de tiempo de asistencia">
+        <div class="gantt" style="@($"--days:{_count}")">
+            <div class="gantt-row gantt-header">
+                <div class="gantt-person">Empleado</div>
+                <div class="gantt-track">
+                @foreach (var day in _days)
+                {
+                    <div class="gantt-cell @Weekend(day)"><strong>@day.ToString("dd")</strong><small>@day.ToString("ddd", Attendance.Spanish)</small></div>
+                }
+                </div>
+            </div>
+            @foreach (var employee in _schedule)
+            {
+                <div class="gantt-row">
+                    <div class="gantt-person"><strong>@employee.Staff.Name</strong><small>@employee.Staff.Username @(!employee.Staff.Active ? "· Inactivo" : "")</small></div>
+                    <div class="gantt-track">
+                        @foreach (var day in employee.Days)
+                        {
+                            <div class="gantt-cell @Weekend(day.Date)" aria-hidden="true"></div>
+                            @foreach (var segment in day.Segments)
+                            {
+                                <a class="gantt-block @(segment.Exit is null ? "pending" : "")" style="@BlockStyle(day.Date, segment)"
+                                   href="@($"#shift-{employee.Staff.Id}-{day.Date:yyyyMMdd}")" title="@ShiftLabel(employee.Staff.Name, segment)"
+                                   aria-label="@ShiftLabel(employee.Staff.Name, segment)"></a>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+    <section class="catalog timeline-details" aria-label="Detalle de jornadas">
+        @foreach (var employee in _schedule)
+        {
+            @foreach (var day in employee.Days.Where(x => x.Segments.Count > 0 || x.UnmatchedExits.Count > 0))
+            {
+                <article class="list-card" id="@($"shift-{employee.Staff.Id}-{day.Date:yyyyMMdd}")">
+                    <div class="list-main"><strong>@employee.Staff.Name</strong><small>@day.Date.ToString("ddd dd MMM", Attendance.Spanish)</small></div>
+                    <div class="toolbar shift-labels">
+                        @foreach (var segment in day.Segments)
+                        {
+                            <span class="badge @(segment.Exit is null ? "badge-pending" : "")">@segment.Entry.ToString("dd/MM HH:mm") → @(segment.Exit?.ToString("dd/MM HH:mm") ?? "Sin salida")</span>
+                        }
+                        @foreach (var exit in day.UnmatchedExits)
+                        {
+                            <span class="badge badge-pending">@exit.ToString("HH:mm") · Salida sin entrada</span>
+                        }
+                    </div>
+                    <div class="list-data"><small>Horas cerradas</small><span>@Hours(day.Worked.Ticks)</span></div>
+                </article>
+            }
+        }
+        @if (_schedule.All(row => row.Days.All(day => day.Segments.Count == 0 && day.UnmatchedExits.Count == 0)))
+        {
+            <p class="muted">Sin registros en este periodo.</p>
+        }
+    </section>
+}
+@code {
+    [SupplyParameterFromQuery] public string? Date { get; set; }
+    [SupplyParameterFromQuery] public string? Period { get; set; }
+    [SupplyParameterFromQuery] public int? Employee { get; set; }
+    private SessionAccount? _session;
+    private StaffRow[] _staff = [];
+    private ScheduleRow[] _schedule = [];
+    private DateOnly[] _days = [];
+    private DateOnly _anchor;
+    private DateOnly _start;
+    private int _count;
+    private string _mode = "week";
+    private string? _failure;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var context = Http.HttpContext!;
+        _session = SessionAccount.Read(context.User);
+        _anchor = DateOnly.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor)
+            ? anchor : AttendanceService.LocalToday(_session.TimeZone);
+        _mode = Period is "month" or "fortnight" ? Period : "week";
+        (_start, _count) = _mode switch
+        {
+            "month" => (new DateOnly(_anchor.Year, _anchor.Month, 1), DateTime.DaysInMonth(_anchor.Year, _anchor.Month)),
+            "fortnight" => (_anchor, 15),
+            _ => (_anchor.AddDays(-((int)_anchor.DayOfWeek + 6) % 7), 7)
+        };
+        _staff = await AttendanceService.Staff(_session.BusinessId, context.RequestAborted);
+        try
+        {
+            _schedule = await AttendanceService.Timeline(_session.BusinessId, _session.TimeZone, _start, _count, Employee, context.RequestAborted);
+            _days = Enumerable.Range(0, _count).Select(i => _start.AddDays(i)).ToArray();
+        }
+        catch (WebRuleException error) { _failure = error.Message; }
+    }
+    private string PeriodLink(int direction)
+    {
+        DateOnly value;
+        try
+        {
+            value = direction == 0 ? AttendanceService.LocalToday(_session!.TimeZone) : _mode == "month"
+                ? _start.AddMonths(direction) : _start.AddDays(direction * _count);
+        }
+        catch (ArgumentOutOfRangeException) { value = _start; }
+        return $"/jornadas?date={value:yyyy-MM-dd}&period={_mode}" + (Employee is { } employee ? $"&employee={employee}" : "");
+    }
+    private static string Weekend(DateOnly date) => date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "weekend" : "";
+    private string BlockStyle(DateOnly date, AttendanceTimelineSegment segment)
+    {
+        var start = (date.DayNumber - _start.DayNumber + segment.StartMinute / 1440) * 100 / _count;
+        var width = (segment.EndMinute - segment.StartMinute) * 100 / (_count * 1440);
+        return FormattableString.Invariant($"left:{start:0.####}%;width:{width:0.####}%");
+    }
+    private static string ShiftLabel(string name, AttendanceTimelineSegment segment) =>
+        $"{name} · Entrada {segment.Entry:dd/MM HH:mm} · {(segment.Exit is { } exit ? $"Salida {exit:dd/MM HH:mm}" : "Sin salida")}";
+    private static string Hours(long ticks) => $"{(int)TimeSpan.FromTicks(ticks).TotalHours} h {TimeSpan.FromTicks(ticks).Minutes:00} min";
+}

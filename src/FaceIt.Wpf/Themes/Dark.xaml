@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="CanvasBrush" Color="#0F1420" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#171C28" />
+    <SolidColorBrush x:Key="TextBrush" Color="#EAEEF6" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#A5ABB6" />
+    <SolidColorBrush x:Key="LineBrush" Color="#303B50" />
+    <SolidColorBrush x:Key="FieldBorderBrush" Color="#7083A1" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#3B9EFF" />
+    <SolidColorBrush x:Key="LinkBrush" Color="#97CCFF" />
+    <SolidColorBrush x:Key="ActionBrush" Color="#65B4FF" />
+    <SolidColorBrush x:Key="ActionTextBrush" Color="#0A1628" />
+    <SolidColorBrush x:Key="SoftBlueBrush" Color="#182B3F" />
+    <SolidColorBrush x:Key="SelectionBrush" Color="#23456B" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#71EA9D" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#FF9696" />
+    <SolidColorBrush x:Key="SeparatorBrush" Color="#2A2F3B" />
+    <SolidColorBrush x:Key="ChipBrush" Color="#142434" />
+    <SolidColorBrush x:Key="ClockWave200Brush" Color="#182B3F" />
+    <SolidColorBrush x:Key="ClockWave300Brush" Color="#1C334A" />
+    <SolidColorBrush x:Key="ClockWave400Brush" Color="#65B4FF" />
+    <SolidColorBrush x:Key="PendingBrush" Color="#E6C84F" />
+</ResourceDictionary>

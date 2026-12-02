@@ -1,0 +1,18 @@
+<div data-camera-panel class="camera-panel">
+    <label class="camera-select" hidden data-device-label>Cámara
+        <select data-camera-device></select>
+    </label>
+    <div class="camera-view" hidden data-camera-view>
+        <video muted playsinline aria-label="Vista previa de la cámara"></video>
+        <span class="face-guide" aria-hidden="true"></span>
+    </div>
+    <div class="toolbar">
+        <button type="button" class="button chip" data-camera-open>Activar cámara</button>
+        <button type="button" class="button primary" data-camera-submit disabled>@Action</button>
+    </div>
+    <p class="muted compact" data-camera-status role="status">La cámara se activa cuando la solicites.</p>
+</div>
+
+@code {
+    [Parameter] public string Action { get; set; } = "Capturar";
+}

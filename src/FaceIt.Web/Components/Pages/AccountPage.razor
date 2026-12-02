@@ -1,0 +1,20 @@
+@page "/mi-cuenta"
+@attribute [Authorize]
+@inject IHttpContextAccessor Http
+<PageTitle>Mi cuenta · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Mi cuenta</h1><p>@_user?.Name · @_user?.BusinessName</p></header>
+<section class="card narrow">
+    <h2>Cambiar contraseña</h2>
+    <form class="form-stack" action="/api/v1/session/password" method="post">
+        <AntiforgeryToken />
+        <label>Contraseña actual<input name="password" type="password" autocomplete="current-password" required maxlength="128" /></label>
+        <label>Nueva contraseña<input name="newPassword" type="password" autocomplete="new-password" required minlength="@Minimum" maxlength="128" /></label>
+        <label>Confirma la contraseña<input name="confirmation" type="password" autocomplete="new-password" required minlength="@Minimum" maxlength="128" /></label>
+        <button type="submit" class="button primary">Actualizar contraseña</button>
+    </form>
+</section>
+@code {
+    private SessionAccount? _user;
+    private int Minimum => _user?.Role == WebRole.Employee ? 8 : 12;
+    protected override void OnInitialized() => _user = SessionAccount.Read(Http.HttpContext!.User);
+}

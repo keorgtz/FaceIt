@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+/.vs/
+/artifacts/
+/src/FaceIt.Wpf/Models/*.onnx
+/src/FaceIt.Wpf/Models/*.download
+*.user
+*.db
+*.db-shm
+*.db-wal
+**/.faceit-keys/
+.env.web
+**/*.db-journal

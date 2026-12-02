@@ -1,0 +1,42 @@
+<Window x:Class="FaceIt.Wpf.LicenseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Licencia de Endevour FaceIt" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Style="{StaticResource ShellWindow}">
+    <Border Style="{StaticResource Card}" Margin="20">
+        <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Image Source="/FaceIt;component/Assets/FaceIt.png" Width="46" Height="46" />
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Licencia de Endevour FaceIt" Style="{StaticResource Heading}" />
+                </StackPanel>
+            </StackPanel>
+            <Border Background="{DynamicResource SoftBlueBrush}" CornerRadius="8" Padding="12" Margin="0,4,0,10">
+                <TextBlock x:Name="LicenseInfo" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </Border>
+            <TextBlock Text="Ingresa el identificador de tu empresa y consulta la licencia. Si necesitas ayuda, comparte el código de instalación con soporte técnico."
+                       Style="{StaticResource MutedText}" Margin="0,0,0,6" />
+            <Label Content="_Código de instalación" Target="{Binding ElementName=InstallationCode}" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Copiar código" Click="CopyCode" Margin="8,0,0,0" />
+                <TextBox x:Name="InstallationCode" IsReadOnly="True" FontWeight="SemiBold" />
+            </DockPanel>
+            <Label Content="_Identificador de empresa" Target="{Binding ElementName=CompanyId}" Margin="0,5,0,0" />
+            <TextBox x:Name="CompanyId" MaxLength="120" />
+            <Expander x:Name="Credentials" Header="Credencial de integración" Margin="0,12,0,0"
+                      Foreground="{DynamicResource TextBrush}">
+                <StackPanel Margin="0,4,0,0">
+                    <Label Content="Clave de _API" Target="{Binding ElementName=IntegrationKey}" />
+                    <PasswordBox x:Name="IntegrationKey" MaxLength="512" />
+                    <TextBlock Text="Solo se necesita al configurar la conexión o cambiar la clave."
+                               Style="{StaticResource MutedText}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Expander>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="CloseButton" Content="Cerrar" IsCancel="True" Margin="0,0,8,0" />
+                <Button x:Name="ActivateButton" Content="Consultar y activar" Style="{StaticResource PrimaryButton}"
+                        IsDefault="True" Click="Activate" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

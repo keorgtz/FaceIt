@@ -1,0 +1,14 @@
+@inject IHttpContextAccessor Http
+@{
+    var query = Http.HttpContext?.Request.Query;
+    var error = query?["error"].ToString();
+    var notice = query?["aviso"].ToString();
+}
+@if (!string.IsNullOrWhiteSpace(error) && error.Length <= 240)
+{
+    <p class="notice error" role="alert">@error</p>
+}
+else if (!string.IsNullOrWhiteSpace(notice) && notice.Length <= 240)
+{
+    <p class="notice success" role="status">@notice</p>
+}

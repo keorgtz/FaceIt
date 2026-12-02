@@ -1,0 +1,33 @@
+@page "/configuracion"
+@attribute [Authorize(Policy = Accounts.ManagePolicy)]
+@inject FaceItDb Db
+@inject IHttpContextAccessor Http
+<PageTitle>Configuración · Endevour FaceIt</PageTitle>
+<header class="page-heading"><h1>Configuración</h1><p>Preferencias de asistencia y reconocimiento del negocio.</p></header>
+@if (_business is { } business)
+{
+    <section class="card narrow">
+        <h2>Estación</h2>
+        <form class="form-stack" action="/api/v1/business/settings" method="post">
+            <AntiforgeryToken />
+            <label>Nombre del negocio<input name="name" required maxlength="100" value="@business.Name" /></label>
+            <label>Zona horaria<input name="timeZone" required maxlength="100" value="@business.TimeZoneId" /></label>
+            <hr />
+            <h2>Reconocimiento facial</h2>
+            <label class="check-label"><input type="checkbox" name="faceEnabled" value="true" checked="@business.FaceEnabled" /> Habilitar reconocimiento por cámara</label>
+            <label>Similitud mínima<input type="number" name="threshold" min="0.35" max="0.85" step="0.01" required
+                 value="@business.FaceThreshold.ToString("0.00", CultureInfo.InvariantCulture)" aria-describedby="threshold-help" /></label>
+            <small class="muted" id="threshold-help">Un valor alto exige mayor coincidencia. El reconocimiento se ejecuta en el servidor con CPU.</small>
+            <button class="button primary" type="submit">Guardar configuración</button>
+        </form>
+    </section>
+}
+@code {
+    private Business? _business;
+    protected override async Task OnInitializedAsync()
+    {
+        var context = Http.HttpContext!;
+        var user = SessionAccount.Read(context.User);
+        _business = await Db.Businesses.AsNoTracking().SingleAsync(x => x.Id == user.BusinessId, context.RequestAborted);
+    }
+}
