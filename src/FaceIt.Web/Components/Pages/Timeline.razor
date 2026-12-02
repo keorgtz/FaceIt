@@ -1,12 +1,16 @@
 @page "/jornadas"
-@attribute [Authorize(Policy = Accounts.ManagePolicy)]
+@attribute [Authorize(Policy = Accounts.AdminPolicy)]
 @inject Attendance AttendanceService
+@inject FaceItDb Db
 @inject IHttpContextAccessor Http
+@inject NavigationManager Navigation
 <PageTitle>Línea de tiempo · Endevour FaceIt</PageTitle>
-<AdminHeading Title="Jornadas de empleados" Description="@_session?.BusinessName" Icon="calendar" />
+@if (_business is not { } business) { return; }
+<AdminHeading Title="Jornadas de empleados" Description="@business.Name" Icon="calendar" />
 <section class="admin-panel admin-filter-panel" aria-labelledby="schedule-filters">
     <div class="admin-panel-heading"><span class="icon-badge"><UiIcon Name="filter" /></span><h2 id="schedule-filters">Filtrar jornadas</h2></div>
 <form class="admin-filters" method="get">
+    @if (_platformBusinessId is { } id) { <input type="hidden" name="businessId" value="@id" /> }
     <label>Fecha<input type="date" name="date" value="@_anchor.ToString("yyyy-MM-dd")" required /></label>
     <label>Período<select name="period">
         <option value="week" selected="@(_mode == "week")">Semana</option>
@@ -109,7 +113,8 @@ else
     [SupplyParameterFromQuery] public string? Date { get; set; }
     [SupplyParameterFromQuery] public string? Period { get; set; }
     [SupplyParameterFromQuery] public int? Employee { get; set; }
-    private SessionAccount? _session;
+    private Business? _business;
+    private int? _platformBusinessId;
     private StaffRow[] _staff = [];
     private ScheduleRow[] _schedule = [];
     private DateOnly[] _days = [];
@@ -122,9 +127,16 @@ else
     protected override async Task OnParametersSetAsync()
     {
         var context = Http.HttpContext!;
-        _session = SessionAccount.Read(context.User);
+        var user = SessionAccount.Read(context.User);
+        _business = await BusinessPanel.Find(Db, context, user);
+        if (_business is not { } business)
+        {
+            Navigation.NavigateTo(BusinessPanel.UnavailablePage(context, user));
+            return;
+        }
+        _platformBusinessId = BusinessPanel.PlatformId(context, user);
         _anchor = DateOnly.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor)
-            ? anchor : AttendanceService.LocalToday(_session.TimeZone);
+            ? anchor : AttendanceService.LocalToday(business.TimeZoneId);
         _mode = Period is "month" or "fortnight" ? Period : "week";
         (_start, _count) = _mode switch
         {
@@ -132,10 +144,10 @@ else
             "fortnight" => (_anchor, 15),
             _ => (_anchor.AddDays(-((int)_anchor.DayOfWeek + 6) % 7), 7)
         };
-        _staff = await AttendanceService.Staff(_session.BusinessId, context.RequestAborted);
+        _staff = await AttendanceService.Staff(business.Id, context.RequestAborted);
         try
         {
-            _schedule = await AttendanceService.Timeline(_session.BusinessId, _session.TimeZone, _start, _count, Employee, context.RequestAborted);
+            _schedule = await AttendanceService.Timeline(business.Id, business.TimeZoneId, _start, _count, Employee, context.RequestAborted);
             _days = Enumerable.Range(0, _count).Select(i => _start.AddDays(i)).ToArray();
         }
         catch (WebRuleException error) { _failure = error.Message; }
@@ -145,11 +157,12 @@ else
         DateOnly value;
         try
         {
-            value = direction == 0 ? AttendanceService.LocalToday(_session!.TimeZone) : _mode == "month"
+            value = direction == 0 ? AttendanceService.LocalToday(_business!.TimeZoneId) : _mode == "month"
                 ? _start.AddMonths(direction) : _start.AddDays(direction * _count);
         }
         catch (ArgumentOutOfRangeException) { value = _start; }
-        return $"/jornadas?date={value:yyyy-MM-dd}&period={_mode}" + (Employee is { } employee ? $"&employee={employee}" : "");
+        return BusinessPanel.Link($"/jornadas?date={value:yyyy-MM-dd}&period={_mode}"
+            + (Employee is { } employee ? $"&employee={employee}" : ""), _platformBusinessId);
     }
     private static string Weekend(DateOnly date) => date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "weekend" : "";
     private string BlockStyle(DateOnly date, AttendanceTimelineSegment segment)

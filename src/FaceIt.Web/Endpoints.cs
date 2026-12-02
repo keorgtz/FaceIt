@@ -29,7 +29,7 @@ public static class Endpoints
         });
         var api = app.MapGroup("/api/v1");
         api.MapGet("/version", () => new { version = typeof(Endpoints).Assembly.GetName().Version!.ToString(3) });
-        api.MapGet("/reports/export", Export).RequireAuthorization(Accounts.ManagePolicy);
+        api.MapGet("/reports/export", Export).RequireAuthorization(Accounts.AdminPolicy);
         var actions = api.MapGroup("").AddEndpointFilter(async (invocation, next) =>
         {
             var context = invocation.HttpContext;
@@ -60,7 +60,7 @@ public static class Endpoints
         actions.MapPost("/business/license", BusinessLicense).RequireAuthorization(Accounts.PlatformPolicy);
         actions.MapPost("/business/enrollment", BusinessEnrollmentUpdate).RequireAuthorization(Accounts.PlatformPolicy);
         actions.MapPost("/business/state", BusinessState).RequireAuthorization(Accounts.PlatformPolicy);
-        actions.MapPost("/business/settings", Settings).RequireAuthorization(Accounts.ManagePolicy);
+        actions.MapPost("/business/settings", Settings).RequireAuthorization(Accounts.AdminPolicy);
         actions.MapPost("/staff/save", SaveStaff).RequireAuthorization(Accounts.AdminPolicy);
         actions.MapPost("/staff/clear-face", ClearFace).RequireAuthorization(Accounts.AdminPolicy);
         actions.MapPost("/face/enroll", Enroll).RequireAuthorization(Accounts.AdminPolicy);
@@ -220,8 +220,13 @@ public static class Endpoints
     private static async Task<IResult> Settings(HttpContext context, FaceItDb db, Attendance attendance, CancellationToken ct)
     {
         var member = SessionAccount.Read(context.User);
+        if (BusinessPanel.ResolveId(context, member) is not { } businessId)
+            return Failure(context, "Selecciona un negocio válido.", StatusCodes.Status403Forbidden);
+        var business = await db.Businesses.SingleOrDefaultAsync(x => x.Id == businessId && !x.IsPlatform, ct);
+        if (business is null)
+            return Failure(context, "El negocio ya no está disponible.", StatusCodes.Status404NotFound);
+
         var form = await context.Request.ReadFormAsync(ct);
-        var business = await db.Businesses.SingleAsync(x => x.Id == member.BusinessId, ct);
         business.Name = Accounts.Name(Field(form, "name"));
         business.TimeZoneId = Accounts.TimeZoneId(Field(form, "timeZone"));
         business.FaceEnabled = form.ContainsKey("faceEnabled");
@@ -230,8 +235,8 @@ public static class Endpoints
             throw new WebRuleException("Usa un umbral facial entre 0.35 y 0.85.");
         business.FaceThreshold = threshold;
         await db.SaveChangesAsync(ct);
-        await attendance.Invalidate(member.BusinessId, ct);
-        return Success(context, "/configuracion", "Configuración guardada.");
+        await attendance.Invalidate(businessId, ct);
+        return Success(context, PanelPage(context, "/configuracion"), "Configuración guardada.");
     }
 
     private static async Task<IResult> SaveStaff(HttpContext context, FaceItDb db, Accounts accounts, Attendance attendance, CancellationToken ct)
@@ -375,34 +380,37 @@ public static class Endpoints
     private static IResult PendingFace(HttpContext context, string message) => WantsJson(context)
         ? Results.Json(new { message }, statusCode: StatusCodes.Status202Accepted) : Failure(context, message, 400);
 
-    private static async Task<IResult> Export(HttpContext context, Attendance attendance, string format, DateOnly from,
+    private static async Task<IResult> Export(HttpContext context, FaceItDb db, Attendance attendance, string format, DateOnly from,
         DateOnly through, int? employee, PunchKind? movement, CancellationToken ct)
     {
         var session = SessionAccount.Read(context.User);
         if ((movement is { } kind && !Enum.IsDefined(kind)) || format is not ("csv" or "pdf")) return Results.BadRequest();
+        if (BusinessPanel.ResolveId(context, session) is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        var business = await BusinessPanel.Find(db, context, session);
+        if (business is null) return Results.NotFound();
         try
         {
-            var rows = await attendance.Report(session.BusinessId, session.TimeZone, from, through, employee, movement, 10001, ct);
+            var rows = await attendance.Report(business.Id, business.TimeZoneId, from, through, employee, movement, 10001, ct);
             if (rows.Length > 10000) return Results.BadRequest("Acorta el periodo para exportar hasta 10,000 registros por archivo.");
             var name = $"asistencia-{from:yyyy-MM-dd}-{through:yyyy-MM-dd}.{format}";
-            return format == "csv" ? Results.File(Exports.Csv(rows, session.TimeZone), "text/csv; charset=utf-8", name)
-                : Results.File(Exports.Pdf(rows, session, new(from, through, employee, movement)), "application/pdf", name);
+            return format == "csv" ? Results.File(Exports.Csv(rows, business.TimeZoneId), "text/csv; charset=utf-8", name)
+                : Results.File(Exports.Pdf(rows, business, new(from, through, employee, movement)), "application/pdf", name);
         }
         catch (WebRuleException error) { return Results.BadRequest(error.Message); }
     }
 
-    private static int StaffBusiness(HttpContext context, SessionAccount actor)
-    {
-        var target = context.Request.Query["businessId"].ToString();
-        if (actor.Role == WebRole.Manager && (target.Length == 0 || target == actor.BusinessId.ToString(CultureInfo.InvariantCulture)))
-            return actor.BusinessId;
-        if (actor.Role == WebRole.PlatformAdmin && int.TryParse(target, out var id) && id > 0)
-            return id;
-        throw new WebRuleException("Selecciona un negocio válido.");
-    }
+    private static int StaffBusiness(HttpContext context, SessionAccount actor) =>
+        BusinessPanel.ResolveId(context, actor) ?? throw new WebRuleException("Selecciona un negocio válido.");
 
     private static string StaffPage(int businessId, SessionAccount actor) =>
-        actor.Role == WebRole.PlatformAdmin ? $"/personal?businessId={businessId}" : "/personal";
+        BusinessPanel.Link("/personal", actor.Role == WebRole.PlatformAdmin ? businessId : null);
+
+    private static string PanelPage(HttpContext context, string path)
+    {
+        var actor = SessionAccount.Read(context.User);
+        var businessId = BusinessPanel.PlatformId(context, actor);
+        return actor.Role == WebRole.PlatformAdmin && businessId is null ? "/negocios" : BusinessPanel.Link(path, businessId);
+    }
 
     private static string Field(IFormCollection form, string name) => form[name].ToString();
     private static int Identifier(IFormCollection form, string key) => int.TryParse(Field(form, key), out var id) && id > 0 ? id
@@ -414,9 +422,8 @@ public static class Endpoints
         "/api/v1/session/unlock" => "/desbloquear",
         "/api/v1/business/create" or "/api/v1/business/state" or "/api/v1/business/license" or "/api/v1/business/enrollment" => "/negocios",
         "/api/v1/session/password" => "/mi-cuenta",
-        "/api/v1/business/settings" => "/configuracion",
-        "/api/v1/staff/save" or "/api/v1/staff/clear-face" or "/api/v1/face/enroll" =>
-            int.TryParse(context.Request.Query["businessId"], out var id) && id > 0 ? $"/personal?businessId={id}" : "/personal",
+        "/api/v1/business/settings" => PanelPage(context, "/configuracion"),
+        "/api/v1/staff/save" or "/api/v1/staff/clear-face" or "/api/v1/face/enroll" => PanelPage(context, "/personal"),
         _ => "/"
     };
 

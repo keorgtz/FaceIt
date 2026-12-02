@@ -1,7 +1,8 @@
 @page "/configuracion"
-@attribute [Authorize(Policy = Accounts.ManagePolicy)]
+@attribute [Authorize(Policy = Accounts.AdminPolicy)]
 @inject FaceItDb Db
 @inject IHttpContextAccessor Http
+@inject NavigationManager Navigation
 
 <PageTitle>Configuración · Endevour FaceIt</PageTitle>
 @if (_business is { } business)
@@ -27,7 +28,7 @@
     </div>
 
     <AdminDialog Id="business-settings" Title="Editar configuración" Icon="settings">
-        <form action="/api/v1/business/settings" method="post" data-admin-form>
+        <form action="@BusinessPanel.Link("/api/v1/business/settings", _platformBusinessId)" method="post" data-admin-form>
             <AntiforgeryToken />
             <div class="admin-dialog-body form-stack">
                 <fieldset class="admin-fieldset admin-fields">
@@ -50,12 +51,16 @@
 
 @code {
     private Business? _business;
+    private int? _platformBusinessId;
     private string Threshold => _business?.FaceThreshold.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
 
     protected override async Task OnInitializedAsync()
     {
         var context = Http.HttpContext!;
         var user = SessionAccount.Read(context.User);
-        _business = await Db.Businesses.AsNoTracking().SingleAsync(x => x.Id == user.BusinessId, context.RequestAborted);
+        _business = await BusinessPanel.Find(Db, context, user);
+        if (_business is null)
+            Navigation.NavigateTo(BusinessPanel.UnavailablePage(context, user));
+        _platformBusinessId = BusinessPanel.PlatformId(context, user);
     }
 }

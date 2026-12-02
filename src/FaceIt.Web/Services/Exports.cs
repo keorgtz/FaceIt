@@ -1,5 +1,6 @@
 using FaceIt.Application;
 using FaceIt.Infrastructure;
+using FaceIt.Web.Data;
 using PdfSharp.Fonts;
 
 namespace FaceIt.Web.Services;
@@ -19,11 +20,11 @@ public static class Exports
         return result.ToArray();
     }
 
-    public static byte[] Pdf(PunchRow[] rows, SessionAccount session, AttendanceFilter filters)
+    public static byte[] Pdf(PunchRow[] rows, Business business, AttendanceFilter filters)
     {
         _ = Fonts.Value;
         using var result = new MemoryStream();
-        AttendanceReportExporter.WritePdf(Create(rows, session.TimeZone, session.BusinessName, filters), result);
+        AttendanceReportExporter.WritePdf(Create(rows, business.TimeZoneId, business.Name, filters), result);
         return result.ToArray();
     }
 

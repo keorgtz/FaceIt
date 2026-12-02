@@ -47,6 +47,7 @@ button { font:inherit; }
 .brand img { display:block; flex:none; }
 .brand small { font-size:.8rem; }
 .toolbar { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+.site-workspace { flex:1; min-inline-size:0; }
 .main-content { flex:1; padding-block:1.6rem 2.4rem; }
 .footer { border-block-start:1px solid var(--line); border-block-end:0; padding-block:1rem; color:var(--link); font-size:.875rem; }
 .footer span { color:var(--muted); }

@@ -5,10 +5,19 @@
 <a class="skip-link" href="#contenido">Ir al contenido</a>
 <header class="topbar @(IsAdministrator ? "admin-topbar" : "")">
     <div class="frame topbar-inner">
-        <a class="brand" href="@(IsPlatform ? "/negocios" : IsAdministrator ? "/personal" : "/")">
-            <img src="/icon-192.png" alt="" width="40" height="40" />
-            <span><strong>Endevour FaceIt</strong><small>@(IsPlatform ? "Administración general" : IsAdministrator ? "Panel del negocio" : "Reloj checador · KeorSoft")</small></span>
-        </a>
+        <div class="topbar-brand">
+            @if (IsAdministrator)
+            {
+                <button type="button" class="button chip icon-button admin-sidebar-toggle" aria-label="Abrir menú"
+                        aria-expanded="false" aria-controls="admin-drawer" aria-haspopup="dialog" data-sidebar-toggle>
+                    <UiIcon Name="menu" />
+                </button>
+            }
+            <a class="brand" href="@(IsPlatform ? "/negocios" : IsAdministrator ? "/personal" : "/")">
+                <img src="/icon-192.png" alt="" width="40" height="40" />
+                <span><strong>Endevour FaceIt</strong><small>@(IsPlatform ? "Administración general" : IsAdministrator ? "Panel del negocio" : "Reloj checador · KeorSoft")</small></span>
+            </a>
+        </div>
         <div class="toolbar admin-session-actions">
             @if (Http.HttpContext?.User.Identity?.AuthenticationType != StationSession.Scheme)
             {
@@ -40,21 +49,27 @@
         </div>
     </div>
 </header>
-@if (IsAdministrator)
-{
-    <div class="admin-navigation">
-        <nav class="frame admin-tabs" aria-label="Navegación principal" data-admin-tabs>
-            @foreach (var item in IsPlatform ? PlatformSections : BusinessSections)
-            {
-                <a href="@item.Path" aria-current="@ActivePage(item.Path)"><UiIcon Name="@item.Icon" /><span>@item.Label</span></a>
-            }
-        </nav>
-    </div>
-}
-<main id="contenido" class="frame main-content @(IsAdministrator ? "admin-content" : "")">
-    <FlashNotice />
-    @Body
-</main>
+<div class="site-workspace @(IsAdministrator ? "frame admin-workspace" : "")">
+    @if (IsAdministrator)
+    {
+        <aside class="admin-sidebar">
+            @SectionLinks
+        </aside>
+        <dialog id="admin-drawer" class="admin-sidebar-drawer" aria-labelledby="admin-drawer-title" closedby="any">
+            <header class="admin-drawer-heading">
+                <h2 id="admin-drawer-title">Menú</h2>
+                <form method="dialog">
+                    <button class="button chip icon-button" type="submit" aria-label="Cerrar menú" autofocus><UiIcon Name="close" /></button>
+                </form>
+            </header>
+            @SectionLinks
+        </dialog>
+    }
+    <main id="contenido" class="@(IsAdministrator ? "admin-content" : "frame main-content")">
+        <FlashNotice />
+        @Body
+    </main>
+</div>
 <footer class="footer @(IsAdministrator ? "admin-footer" : "")"><div class="frame">Endevour FaceIt <span>· KeorSoft</span></div></footer>
 
 @code {
@@ -71,14 +86,35 @@
 
     private bool IsPlatform => Http.HttpContext?.User.IsInRole(nameof(WebRole.PlatformAdmin)) == true;
     private bool IsAdministrator => IsPlatform || Http.HttpContext?.User.IsInRole(nameof(WebRole.Manager)) == true;
+    private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
 
-    private string? ActivePage(string tab)
+    private RenderFragment SectionLinks => @<nav class="admin-section-links" aria-label="Navegación principal">
+        @{ var businessId = SelectedBusinessId(); }
+        @if (businessId is not null)
+        {
+            <a href="/negocios"><UiIcon Name="back" /><span>Volver a Negocios</span></a>
+        }
+        @foreach (var item in IsPlatform && businessId is null ? PlatformSections : BusinessSections)
+        {
+            <a href="@BusinessPanel.Link(item.Path, businessId)" aria-current="@ActivePage(item.Path)"><UiIcon Name="@item.Icon" /><span>@item.Label</span></a>
+        }
+    </nav>;
+
+    private int? SelectedBusinessId()
     {
-        var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
-        if (current == tab)
+        if (!IsPlatform || Http.HttpContext is not { } context)
+            return null;
+        var current = CurrentPath;
+        return current == "/rostro" || BusinessSections.Any(item => item.Path == current)
+            ? BusinessPanel.PlatformId(context, SessionAccount.Read(context.User)) : null;
+    }
+
+    private string? ActivePage(string path)
+    {
+        var current = CurrentPath;
+        if (current == path)
             return "page";
-        if ((current == "/rostro" && tab == "/personal") ||
-            (IsPlatform && tab == "/negocios" && current is "/personal" or "/rostro"))
+        if (current == "/rostro" && path == "/personal")
             return "location";
         return null;
     }

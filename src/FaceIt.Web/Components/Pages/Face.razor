@@ -5,7 +5,7 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Registro facial · Endevour FaceIt</PageTitle>
-<AdminHeading Title="Registro facial" Description="@_name" Icon="face">
+<AdminHeading Title="Registro facial" Description="@_description" Icon="face">
     <a class="button secondary" href="@_staffPage"><UiIcon Name="back" />Volver a Personal</a>
 </AdminHeading>
 <section class="admin-panel admin-setting admin-single-panel">
@@ -37,12 +37,12 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "id")] public int? AccountId { get; set; }
-    [SupplyParameterFromQuery(Name = "businessId")] public int? BusinessId { get; set; }
 
     private int _id;
     private bool _enabled;
     private bool _registered;
     private string _name = "";
+    private string _description = "";
     private string _action = "/api/v1/face/enroll";
     private string _staffPage = "/personal";
 
@@ -50,17 +50,15 @@
     {
         var context = Http.HttpContext!;
         var user = SessionAccount.Read(context.User);
-        var platform = user.Role == WebRole.PlatformAdmin;
-        if ((platform && BusinessId is null) || (!platform && BusinessId is { } target && target != user.BusinessId))
+        if (BusinessPanel.ResolveId(context, user) is not { } businessId)
         {
-            Navigation.NavigateTo(platform ? "/negocios" : "/denegado");
+            Navigation.NavigateTo(BusinessPanel.UnavailablePage(context, user));
             return;
         }
 
-        var businessId = platform ? BusinessId!.Value : user.BusinessId;
         _id = AccountId ?? user.Id;
         var face = await Db.Accounts.AsNoTracking().Where(x => x.BusinessId == businessId && x.Id == _id && x.IsActive && !x.Business.IsPlatform)
-            .Select(x => new { x.DisplayName, x.Business.FaceEnabled, Registered = x.ProtectedFace != null })
+            .Select(x => new { x.DisplayName, x.Business.Name, x.Business.FaceEnabled, Registered = x.ProtectedFace != null })
             .SingleOrDefaultAsync(context.RequestAborted);
         if (face is null)
         {
@@ -68,13 +66,12 @@
             return;
         }
 
+        var platformBusinessId = BusinessPanel.PlatformId(context, user);
         _name = face.DisplayName;
+        _description = platformBusinessId is null ? face.DisplayName : $"{face.DisplayName} · {face.Name}";
         _enabled = face.FaceEnabled;
         _registered = face.Registered;
-        if (platform)
-        {
-            _action += $"?businessId={businessId}";
-            _staffPage += $"?businessId={businessId}";
-        }
+        _action = BusinessPanel.Link("/api/v1/face/enroll", platformBusinessId);
+        _staffPage = BusinessPanel.Link("/personal", platformBusinessId);
     }
 }

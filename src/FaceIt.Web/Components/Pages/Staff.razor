@@ -27,7 +27,7 @@
         <span class="badge">@_people.Length @(_people.Length == 1 ? "usuario" : "usuarios")</span>
     </div>
     <form class="admin-filters" action="/personal" method="get">
-        @if (_platform) { <input type="hidden" name="businessId" value="@BusinessId" /> }
+        @if (_platformBusinessId is { } id) { <input type="hidden" name="businessId" value="@id" /> }
         <label class="admin-search-label">Buscar usuario<span class="admin-search"><UiIcon Name="search" /><input type="search" name="q" maxlength="80" value="@Search" placeholder="Nombre o usuario" /></span></label>
         <label>Estado
             <select name="state"><option value="">Todos</option><option value="active" selected="@(State == "active")">Activos</option><option value="inactive" selected="@(State == "inactive")">Inactivos</option></select>
@@ -81,23 +81,19 @@
 }
 
 @code {
-    [SupplyParameterFromQuery(Name = "businessId")] public int? BusinessId { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
     [SupplyParameterFromQuery(Name = "state")] public string? State { get; set; }
     [SupplyParameterFromQuery(Name = "edit")] public int? EditId { get; set; }
     private StaffRow[] _people = [];
     private StaffRow? _edit;
     private string CurrentBusiness = "";
-    private bool _platform;
+    private int? _platformBusinessId;
+    private bool _platform => _platformBusinessId is not null;
     private bool _faceEnabled;
     private Overview? _summary;
 
-    private string Scoped(string path, string? parameter = null)
-    {
-        if (_platform)
-            path += $"?businessId={BusinessId}";
-        return parameter is null ? path : path + (_platform ? "&" : "?") + parameter;
-    }
+    private string Scoped(string path, string? parameter = null) =>
+        BusinessPanel.Link(parameter is null ? path : $"{path}?{parameter}", _platformBusinessId);
 
     private string EditLink(int id)
     {
@@ -113,29 +109,17 @@
     {
         var context = Http.HttpContext!;
         var user = SessionAccount.Read(context.User);
-        _platform = user.Role == WebRole.PlatformAdmin;
-        if (_platform && BusinessId is null)
-        {
-            Navigation.NavigateTo("/negocios");
-            return;
-        }
-        if (!_platform && BusinessId is { } target && target != user.BusinessId)
-        {
-            Navigation.NavigateTo("/denegado");
-            return;
-        }
-        var businessId = _platform ? BusinessId!.Value : user.BusinessId;
-        var business = await Db.Businesses.AsNoTracking().SingleOrDefaultAsync(x => x.Id == businessId && !x.IsPlatform,
-            context.RequestAborted);
+        var business = await BusinessPanel.Find(Db, context, user);
         if (business is null)
         {
-            Navigation.NavigateTo("/denegado");
+            Navigation.NavigateTo(BusinessPanel.UnavailablePage(context, user));
             return;
         }
+        _platformBusinessId = BusinessPanel.PlatformId(context, user);
         CurrentBusiness = business.Name;
         _faceEnabled = business.FaceEnabled;
-        _summary = !_platform ? await AttendanceService.GetOverview(businessId, business.TimeZoneId, context.RequestAborted) : null;
-        var people = await AttendanceService.Staff(businessId, context.RequestAborted);
+        _summary = await AttendanceService.GetOverview(business.Id, business.TimeZoneId, context.RequestAborted);
+        var people = await AttendanceService.Staff(business.Id, context.RequestAborted);
         _edit = people.FirstOrDefault(x => x.Id == EditId);
         var search = Search?.Trim() ?? "";
         _people = people.Where(x => (State switch { "active" => x.Active, "inactive" => !x.Active, _ => true }) &&

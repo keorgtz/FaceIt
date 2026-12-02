@@ -1,8 +1,23 @@
-const adminTabs = document.querySelector("[data-admin-tabs]");
-const currentTab = adminTabs?.querySelector("[aria-current]");
-if (currentTab) {
-  const overflow = currentTab.getBoundingClientRect().right - adminTabs.getBoundingClientRect().right;
-  if (overflow > 0) adminTabs.scrollLeft += overflow + 8;
+const sidebarToggle = document.querySelector("[data-sidebar-toggle]");
+const sidebarDrawer = document.getElementById("admin-drawer");
+if (sidebarToggle && typeof sidebarDrawer?.showModal === "function") {
+  document.documentElement.dataset.sidebarReady = "true";
+  sidebarToggle.addEventListener("click", () => {
+    sidebarDrawer.showModal();
+    sidebarToggle.setAttribute("aria-expanded", "true");
+  });
+  sidebarDrawer.addEventListener("close", () => sidebarToggle.setAttribute("aria-expanded", "false"));
+  matchMedia("(width >= 50rem)").addEventListener("change", event => {
+    if (event.matches && sidebarDrawer.open) sidebarDrawer.close();
+  });
+  if (!("closedBy" in sidebarDrawer)) {
+    sidebarDrawer.addEventListener("click", event => {
+      if (event.target !== sidebarDrawer) return;
+      const bounds = sidebarDrawer.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) sidebarDrawer.close();
+    });
+  }
 }
 
 const profileMenu = document.querySelector(".admin-profile");

@@ -41,7 +41,7 @@
                 <div class="list-data"><small>Vigente hasta</small><span>@(business.LicensedThrough?.ToString("dd/MM/yyyy") ?? "Por asignar")</span></div>
                 <span class="badge @LicenseBadge(business)">@LicenseStatus(business)</span>
                 <div class="toolbar admin-row-actions">
-                    <a class="button chip" href="@($"/personal?businessId={business.Id}")"><UiIcon Name="people" />Gestionar personal<span class="sr-only"> de @business.Name</span></a>
+                    <a class="button primary" href="@BusinessPanel.Link("/personal", business.Id)"><UiIcon Name="building" />Abrir panel<span class="sr-only"> de @business.Name</span></a>
                     <button class="button secondary" type="button" data-dialog-open="business-enrollment" data-id="@business.Id"
                             data-name="@(business.EnrollmentName ?? business.Name)" data-code="@displayId">
                         <UiIcon Name="lock" />Vinculación<span class="sr-only"> de @business.Name</span>
