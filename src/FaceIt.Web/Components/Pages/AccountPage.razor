@@ -1,18 +1,31 @@
 @page "/mi-cuenta"
 @attribute [Authorize(Policy = Accounts.AdminPolicy)]
 @inject IHttpContextAccessor Http
+
 <PageTitle>Mi cuenta · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Mi cuenta</h1><p>@_user?.Name · @_user?.BusinessName</p></header>
-<section class="card narrow">
-    <h2>Cambiar contraseña</h2>
-    <form class="form-stack" action="/api/v1/session/password" method="post">
-        <AntiforgeryToken />
-        <label>Contraseña actual<input name="password" type="password" autocomplete="current-password" required maxlength="128" /></label>
-        <label>Nueva contraseña<input name="newPassword" type="password" autocomplete="new-password" required minlength="@Accounts.MinimumPasswordLength" maxlength="128" /></label>
-        <label>Confirma la contraseña<input name="confirmation" type="password" autocomplete="new-password" required minlength="@Accounts.MinimumPasswordLength" maxlength="128" /></label>
-        <button type="submit" class="button primary">Actualizar contraseña</button>
-    </form>
+<AdminHeading Title="Mi cuenta" Description="@_user?.BusinessName" Icon="person" />
+<section class="admin-panel admin-setting admin-single-panel">
+    <div class="admin-panel-heading"><span class="icon-badge"><UiIcon Name="lock" /></span><h2>Seguridad de la cuenta</h2></div>
+    <dl class="admin-setting-values">
+        <div><dt>Nombre</dt><dd>@_user?.Name</dd></div>
+        <div><dt>Usuario</dt><dd>@_user?.Username</dd></div>
+    </dl>
+    <div class="admin-panel-footer">
+        <button class="button primary" type="button" data-dialog-open="account-password"><UiIcon Name="lock" />Cambiar contraseña</button>
+    </div>
 </section>
+<AdminDialog Id="account-password" Title="Cambiar contraseña" Icon="lock" Class="admin-dialog-small">
+    <form action="/api/v1/session/password" method="post" data-admin-form>
+        <AntiforgeryToken />
+        <div class="admin-dialog-body form-stack">
+            <label>Contraseña actual<input name="password" type="password" autocomplete="current-password" required maxlength="128" autofocus /></label>
+            <label>Nueva contraseña<input name="newPassword" type="password" autocomplete="new-password" required minlength="@Accounts.MinimumPasswordLength" maxlength="128" /></label>
+            <label>Confirma la contraseña<input name="confirmation" type="password" autocomplete="new-password" required minlength="@Accounts.MinimumPasswordLength" maxlength="128" /></label>
+        </div>
+        <DialogActions Label="Actualizar contraseña" />
+    </form>
+</AdminDialog>
+
 @code {
     private SessionAccount? _user;
     protected override void OnInitialized() => _user = SessionAccount.Read(Http.HttpContext!.User);

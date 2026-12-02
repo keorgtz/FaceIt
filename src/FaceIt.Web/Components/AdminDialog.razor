@@ -1,0 +1,29 @@
+<dialog id="@Id" class="admin-dialog @Class" aria-labelledby="@($"{Id}-title")"
+        data-admin-dialog data-admin-auto="@(AutoOpen ? "true" : null)">
+    <div class="admin-dialog-frame">
+        <header class="admin-dialog-header">
+            <span class="admin-module-icon"><UiIcon Name="@Icon" /></span>
+            <div>
+                <h1 id="@($"{Id}-title")">@Title</h1>
+                @if (Description is not null)
+                {
+                    <p>@Description</p>
+                }
+            </div>
+            <form method="dialog">
+                <button class="button icon-button" type="submit" aria-label="Cerrar"><UiIcon Name="close" /></button>
+            </form>
+        </header>
+        @ChildContent
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool AutoOpen { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

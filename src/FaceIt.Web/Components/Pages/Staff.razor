@@ -4,80 +4,82 @@
 @inject IHttpContextAccessor Http
 @inject FaceItDb Db
 @inject NavigationManager Navigation
+
 <PageTitle>Personal · Endevour FaceIt</PageTitle>
-<header class="page-heading">
-    <h1>Personal</h1><p>Usuarios administradores y empleados de @CurrentBusiness.</p>
-    @if (_platform) { <a class="button chip" href="/negocios">Volver a Negocios</a> }
-</header>
+@if (_platform)
+{
+    <nav class="admin-breadcrumb" aria-label="Ubicación"><a href="/negocios">Negocios</a><UiIcon Name="next" /><span>@CurrentBusiness</span></nav>
+}
+<AdminHeading Title="Personal" Description="@CurrentBusiness" Icon="people">
+    <button class="button primary" type="button" data-dialog-open="staff-create"><UiIcon Name="add" />Nuevo usuario</button>
+</AdminHeading>
 @if (_summary is { } counts)
 {
     <div class="summary-grid staff-summary" aria-label="Resumen de hoy">
-        <article class="card metric"><span>Personal activo</span><strong>@counts.People</strong></article>
-        <article class="card metric"><span>Entradas de hoy</span><strong>@counts.Entries</strong></article>
-        <article class="card metric"><span>Salidas de hoy</span><strong>@counts.Exits</strong></article>
+        <article class="card metric admin-metric"><span class="icon-badge"><UiIcon Name="people" /></span><div><span>Personal activo</span><strong>@counts.People</strong></div></article>
+        <article class="card metric admin-metric"><span class="icon-badge tone-positive"><UiIcon Name="entry" /></span><div><span>Entradas de hoy</span><strong>@counts.Entries</strong></div></article>
+        <article class="card metric admin-metric"><span class="icon-badge tone-neutral"><UiIcon Name="exit" /></span><div><span>Salidas de hoy</span><strong>@counts.Exits</strong></div></article>
     </div>
 }
-<div class="catalog-grid">
-    <section class="catalog" aria-label="Usuarios">
-        <form class="card filter-bar" method="get">
-            @if (_platform) { <input type="hidden" name="businessId" value="@BusinessId" /> }
-            <label>Buscar usuario<input type="search" name="q" maxlength="80" value="@Search" placeholder="Nombre o usuario" /></label>
-            <label>Estado
-                <select name="state"><option value="">Todos</option><option value="active" selected="@(State == "active")">Activos</option><option value="inactive" selected="@(State == "inactive")">Inactivos</option></select>
-            </label>
-            <button type="submit" class="button chip">Filtrar</button>
-            <a class="button chip" href="@Scoped("/personal")">Nuevo usuario</a>
-        </form>
-        @if (_people.Length == 0) { <p class="card muted">No hay usuarios con estos filtros.</p> }
+<section class="admin-panel" aria-labelledby="staff-list">
+    <div class="admin-panel-heading">
+        <h2 id="staff-list">Usuarios del negocio</h2>
+        <span class="badge">@_people.Length @(_people.Length == 1 ? "usuario" : "usuarios")</span>
+    </div>
+    <form class="admin-filters" action="/personal" method="get">
+        @if (_platform) { <input type="hidden" name="businessId" value="@BusinessId" /> }
+        <label class="admin-search-label">Buscar usuario<span class="admin-search"><UiIcon Name="search" /><input type="search" name="q" maxlength="80" value="@Search" placeholder="Nombre o usuario" /></span></label>
+        <label>Estado
+            <select name="state"><option value="">Todos</option><option value="active" selected="@(State == "active")">Activos</option><option value="inactive" selected="@(State == "inactive")">Inactivos</option></select>
+        </label>
+        <div class="toolbar">
+            <button type="submit" class="button secondary"><UiIcon Name="filter" />Filtrar</button>
+            @if (!string.IsNullOrWhiteSpace(Search) || !string.IsNullOrWhiteSpace(State))
+            {
+                <a class="button chip" href="@Scoped("/personal")">Limpiar</a>
+            }
+        </div>
+    </form>
+    <div class="catalog admin-catalog">
+        @if (_people.Length == 0) { <p class="admin-empty">No hay usuarios con estos filtros.</p> }
         @foreach (var person in _people)
         {
-            <article class="list-card @(person.Id == _edit?.Id ? "selected" : "")">
-                <span class="icon-badge" aria-hidden="true">◉</span>
+            <article class="list-card admin-list-card @(person.Id == _edit?.Id ? "selected" : "")">
+                <span class="icon-badge"><UiIcon Name="person" /></span>
                 <div class="list-main"><strong>@person.Name</strong><small>@person.Username</small></div>
                 <div class="list-data"><small>Rol</small><span>@(person.Role == WebRole.BusinessAdmin ? "Administrador" : "Empleado")</span></div>
+                <div class="list-data"><small>Rostro</small><span>@(person.Face ? "Registrado" : "Pendiente")</span></div>
                 <span class="badge @(person.Active ? "badge-active" : "badge-muted")">@(person.Active ? "Activo" : "Inactivo")</span>
-                <a class="button chip" href="@Scoped("/personal", $"edit={person.Id}")">Editar<span class="sr-only"> @person.Name</span></a>
+                <a class="button secondary" href="@EditLink(person.Id)" data-edit-staff="@person.Id"><UiIcon Name="edit" />Editar<span class="sr-only"> @person.Name</span></a>
             </article>
         }
-    </section>
-    <section class="card editor">
-        <h2>@(_edit is null ? "Nuevo usuario" : "Editar usuario")</h2>
-        <form class="form-stack" action="@Scoped("/api/v1/staff/save")" method="post">
-            <AntiforgeryToken />
-            <input type="hidden" name="id" value="@_edit?.Id" />
-            <label>Nombre completo<input name="name" value="@_edit?.Name" required maxlength="100" /></label>
-            <label>Usuario<input name="username" value="@_edit?.Username" required minlength="2" maxlength="32" spellcheck="false" /></label>
-            <label>@(_edit is null ? "Contraseña inicial" : "Nueva contraseña opcional")
-                <input name="password" type="password" required="@(_edit is null)" minlength="@Accounts.MinimumPasswordLength" maxlength="128" autocomplete="new-password" />
-            </label>
-            <label>Rol
-                <select name="role">
-                    <option value="@nameof(WebRole.Employee)" selected="@(_edit?.Role != WebRole.BusinessAdmin)">Empleado</option>
-                    <option value="@nameof(WebRole.BusinessAdmin)" selected="@(_edit?.Role == WebRole.BusinessAdmin)">Administrador</option>
-                </select>
-            </label>
-            <label class="check-label"><input type="checkbox" name="active" value="true" checked="@(_edit?.Active ?? true)" /> Usuario activo</label>
-            <button class="button primary" type="submit">Guardar usuario</button>
-        </form>
-        @if (_edit is { } selected)
-        {
-            <hr />
-            <p class="muted">@(selected.Face ? "Rostro registrado." : "Rostro pendiente de registro.")</p>
-            @if (selected.Active && _faceEnabled)
-            {
-                <a class="button chip" href="@Scoped("/rostro", $"id={selected.Id}")">@(selected.Face ? "Actualizar rostro" : "Registrar rostro")</a>
-            }
-            @if (selected.Face)
-            {
-                <form action="@Scoped("/api/v1/staff/clear-face")" method="post" data-confirm="¿Quitar el registro facial de este usuario?">
-                    <AntiforgeryToken />
-                    <input type="hidden" name="id" value="@selected.Id" />
-                    <button class="button secondary" type="submit">Quitar rostro</button>
-                </form>
-            }
-        }
-    </section>
-</div>
+    </div>
+</section>
+
+<AdminDialog Id="staff-create" Title="Nuevo usuario" Description="Agrega un empleado o administrador del negocio." Icon="person">
+    <StaffForm Action="@Scoped("/api/v1/staff/save")" />
+</AdminDialog>
+@if (_edit is { } selected)
+{
+    <AdminDialog Id="staff-edit" Title="Editar usuario" Description="@selected.Name" Icon="person" AutoOpen="true">
+        <StaffForm Action="@Scoped("/api/v1/staff/save")" Person="@selected"
+                   EnrollLink="@(selected.Active && _faceEnabled ? Scoped("/rostro", $"id={selected.Id}") : null)" />
+    </AdminDialog>
+    @if (selected.Face)
+    {
+        <AdminDialog Id="staff-remove-face" Title="Quitar registro facial" Icon="face" Class="admin-dialog-small">
+            <form action="@Scoped("/api/v1/staff/clear-face")" method="post" data-admin-form>
+                <AntiforgeryToken />
+                <input type="hidden" name="id" value="@selected.Id" />
+                <div class="admin-dialog-body">
+                    <p class="compact">El reloj dejará de reconocer a @selected.Name hasta que se registre su rostro de nuevo.</p>
+                </div>
+                <DialogActions Label="Quitar rostro" Icon="trash" SubmitClass="admin-danger" />
+            </form>
+        </AdminDialog>
+    }
+}
+
 @code {
     [SupplyParameterFromQuery(Name = "businessId")] public int? BusinessId { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
@@ -95,6 +97,16 @@
         if (_platform)
             path += $"?businessId={BusinessId}";
         return parameter is null ? path : path + (_platform ? "&" : "?") + parameter;
+    }
+
+    private string EditLink(int id)
+    {
+        var path = Scoped("/personal", $"edit={id}");
+        if (!string.IsNullOrWhiteSpace(Search))
+            path += $"&q={Uri.EscapeDataString(Search)}";
+        if (!string.IsNullOrWhiteSpace(State))
+            path += $"&state={Uri.EscapeDataString(State)}";
+        return path;
     }
 
     protected override async Task OnParametersSetAsync()

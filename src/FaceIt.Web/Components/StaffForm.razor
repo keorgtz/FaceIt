@@ -1,0 +1,46 @@
+<form action="@Action" method="post" data-admin-form>
+    <AntiforgeryToken />
+    <input type="hidden" name="id" value="@Person?.Id" />
+    <div class="admin-dialog-body form-stack">
+        <fieldset class="admin-fieldset admin-fields">
+            <legend>Datos y acceso</legend>
+            <label class="full-field">Nombre completo<input name="name" value="@Person?.Name" required maxlength="100" autofocus /></label>
+            <label>Usuario<input name="username" value="@Person?.Username" required minlength="2" maxlength="32" spellcheck="false" autocapitalize="none" /></label>
+            <label>Rol
+                <select name="role">
+                    <option value="@nameof(WebRole.Employee)" selected="@(Person?.Role != WebRole.BusinessAdmin)">Empleado</option>
+                    <option value="@nameof(WebRole.BusinessAdmin)" selected="@(Person?.Role == WebRole.BusinessAdmin)">Administrador</option>
+                </select>
+            </label>
+            <label class="full-field">@(Person is null ? "Contraseña inicial" : "Nueva contraseña")
+                <input name="password" type="password" required="@(Person is null)" minlength="@Accounts.MinimumPasswordLength" maxlength="128"
+                       autocomplete="new-password" placeholder="@(Person is null ? null : "Dejar en blanco para conservarla")" />
+            </label>
+            <label class="check-label full-field"><input type="checkbox" name="active" value="true" checked="@(Person?.Active ?? true)" />Usuario activo</label>
+        </fieldset>
+        @if (Person is { } selected)
+        {
+            <div class="admin-related">
+                <span class="icon-badge"><UiIcon Name="face" /></span>
+                <div class="list-main"><strong>Registro facial</strong><small>@(selected.Face ? "Rostro registrado" : "Pendiente de registro")</small></div>
+                <div class="toolbar">
+                    @if (EnrollLink is not null)
+                    {
+                        <a class="button chip" href="@EnrollLink">@(selected.Face ? "Actualizar rostro" : "Registrar rostro")</a>
+                    }
+                    @if (selected.Face)
+                    {
+                        <button type="button" class="button admin-danger-outline" data-dialog-open="staff-remove-face"><UiIcon Name="trash" />Quitar rostro</button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+    <DialogActions Label="Guardar usuario" />
+</form>
+
+@code {
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
+    [Parameter] public StaffRow? Person { get; set; }
+    [Parameter] public string? EnrollLink { get; set; }
+}

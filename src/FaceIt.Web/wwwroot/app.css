@@ -50,9 +50,6 @@ button { font:inherit; }
 .main-content { flex:1; padding-block:1.6rem 2.4rem; }
 .footer { border-block-start:1px solid var(--line); border-block-end:0; padding-block:1rem; color:var(--link); font-size:.875rem; }
 .footer span { color:var(--muted); }
-.tabs { display:flex; align-items:stretch; flex-wrap:wrap; column-gap:1rem; row-gap:.2rem; border-block-end:1px solid var(--line); margin-block-end:1.65rem; }
-.tabs a { border-block-end:2px solid transparent; min-block-size:2.75rem; padding:.55rem .15rem; font-size:.92rem; font-weight:600; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; }
-.tabs a:hover,.tabs a.active { color:var(--link); border-color:var(--action); }
 .page-heading { margin-block:.2rem 1.2rem; }
 .page-heading p,.muted { color:var(--muted); }
 .compact { margin:0; font-size:.9rem; }
@@ -65,8 +62,7 @@ button { font:inherit; }
 .chip { background:var(--chip); color:var(--link); }
 .button[aria-pressed="true"] { border-color:var(--action); }
 .subtle-link { color:var(--link); font-size:.9rem; }
-.station-grid,.login-grid,.catalog-grid { display:grid; grid-template-columns:minmax(0,1.04fr) minmax(0,1fr); gap:1rem; }
-.catalog-grid { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); align-items:start; }
+.station-grid,.login-grid { display:grid; grid-template-columns:minmax(0,1.04fr) minmax(0,1fr); gap:1rem; }
 .login-grid { max-inline-size:58rem; margin:clamp(1rem,5vw,4rem) auto 0; }
 .clock-card { background:var(--chip); position:relative; overflow:hidden; min-block-size:clamp(17rem,35vw,23.5rem); display:flex; flex-direction:column; isolation:isolate; }
 .clock-waves { position:absolute; inset:auto 0 0 auto; width:70%; height:64%; z-index:-1; pointer-events:none; }
@@ -97,22 +93,16 @@ button { font:inherit; }
 .login-form { display:grid; align-content:center; }
 .narrow { max-inline-size:43rem; }
 .form-stack { display:grid; gap:.85rem; }
-.form-stack label,.filter-bar label,.camera-select { display:grid; gap:.28rem; font-size:.92rem; color:var(--ink); font-weight:600; min-inline-size:0; }
+.form-stack label,.camera-select { display:grid; gap:.28rem; font-size:.92rem; color:var(--ink); font-weight:600; min-inline-size:0; }
 .form-stack h2,.form-stack p { margin:0; }
 .form-stack fieldset { min-inline-size:0; border:1px solid var(--line); border-radius:.5rem; padding:.75rem; margin:0; }
 .form-stack legend { font-weight:650; padding-inline:.3rem; }
 input:not([type=checkbox]),select { width:100%; min-width:0; min-height:2.75rem; border:1px solid var(--field); border-radius:.45rem; color:var(--ink); background:var(--surface); padding:.42rem .62rem; font:inherit; }
 input[type=checkbox] { accent-color:var(--action); inline-size:1.1rem; block-size:1.1rem; }
 .form-stack .check-label { display:flex; align-items:center; gap:.5rem; min-height:2.75rem; }
-.filter-bar { display:flex; align-items:end; flex-wrap:wrap; gap:.65rem; padding:.8rem; }
-.filter-bar label { flex:1 1 8rem; }
-.filter-bar label:has(select) { min-inline-size:9rem; }
 .catalog { display:grid; align-content:start; gap:.5rem; min-inline-size:0; }
-.catalog .filter-bar { margin-block-end:.2rem; }
 .list-card { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem 1rem; border:1px solid var(--line); background:var(--surface); border-radius:.6rem; padding:.72rem; }
 .list-card:hover,.list-card:target,.list-card.selected { border-color:var(--accent); }
-.business-actions { display:grid; flex-basis:100%; gap:.65rem; border-block-start:1px solid var(--line); padding-block-start:.65rem; }
-.business-actions form.toolbar { align-items:end; }
 .list-main { display:grid; flex:2 1 9rem; min-inline-size:0; line-height:1.3; overflow-wrap:anywhere; }
 .list-data { min-inline-size:0; flex:1 1 5rem; display:grid; font-size:.86rem; line-height:1.35; overflow-wrap:anywhere; }
 .list-data small { font-weight:650; font-size:.77rem; }
@@ -129,8 +119,6 @@ input[type=checkbox] { accent-color:var(--action); inline-size:1.1rem; block-siz
 .notice { border:1px solid var(--line); border-radius:.55rem; padding:.65rem .8rem; background:var(--surface); margin:.4rem 0 1rem; }
 .notice.error { color:var(--error); }
 .notice.success { color:var(--success); }
-.report-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-block:.8rem; }
-.report-actions p { margin:0; }
 dialog { padding:1.15rem; width:min(33rem,calc(100% - 1.5rem)); max-height:calc(100dvh - 1.5rem); border:1px solid var(--line); border-radius:var(--radius); color:var(--ink); background:var(--surface); box-shadow:0 12px 48px #0004; }
 dialog:modal { overscroll-behavior:contain; }
 dialog::backdrop { background:#070e21a8; overflow:hidden; overscroll-behavior:contain; }
@@ -140,7 +128,6 @@ dialog::backdrop { background:#070e21a8; overflow:hidden; overscroll-behavior:co
 .camera-view { position:relative; overflow:hidden; background:var(--canvas); border:1px solid var(--line); border-radius:.65rem; }
 .camera-view video { display:block; width:100%; aspect-ratio:4/3; object-fit:contain; max-block-size:17rem; transform:scaleX(-1); }
 .face-guide { position:absolute; inset:16% 31%; border:2px dashed #d6ebff; border-radius:50%; pointer-events:none; }
-.timeline-summary { margin-block:.7rem; }
 .gantt-shell { overflow:auto; padding:0; max-block-size:27rem; }
 .gantt { --staff-width:10.5rem; min-inline-size:calc(var(--staff-width) + var(--days) * 3.4rem); }
 .gantt-row { display:grid; grid-template-columns:var(--staff-width) minmax(0,1fr); min-height:3.3rem; border-block-end:1px solid var(--line); }
@@ -158,7 +145,7 @@ dialog::backdrop { background:#070e21a8; overflow:hidden; overscroll-behavior:co
 .skip-link { position:absolute; inset-inline-start:.5rem; inset-block-start:.5rem; background:var(--surface); padding:.6rem; z-index:10; transform:translateY(-200%); }
 .skip-link:focus { transform:none; }
 @media(max-width:44rem) {
-  .station-grid,.login-grid,.catalog-grid { grid-template-columns:minmax(0,1fr); }
+  .station-grid,.login-grid { grid-template-columns:minmax(0,1fr); }
   .clock-card { min-block-size:15rem; }
   .login-art { min-block-size:12rem; }
   .clock-reading { padding-block:.65rem 1rem; }

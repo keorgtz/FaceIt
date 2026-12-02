@@ -3,62 +3,119 @@
 @inject FaceItDb Db
 @inject IHttpContextAccessor Http
 @inject Accounts AccountsService
+
 <PageTitle>Negocios · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Negocios</h1><p>Administra los espacios de asistencia y su acceso.</p></header>
-<div class="catalog-grid">
-    <section class="catalog" aria-label="Negocios registrados">
+<AdminHeading Title="Negocios" Description="Vigencia, acceso y personal de cada negocio." Icon="building">
+    <button class="button primary" type="button" data-dialog-open="business-create"><UiIcon Name="add" />Nuevo negocio</button>
+</AdminHeading>
+
+<section class="admin-panel" aria-labelledby="business-list">
+    <div class="admin-panel-heading">
+        <h2 id="business-list">Negocios registrados</h2>
+        <span class="badge">@_businesses.Length @(_businesses.Length == 1 ? "negocio" : "negocios")</span>
+    </div>
+    <form class="admin-filters" action="/negocios" method="get">
+        <label class="admin-search-label">Buscar negocio
+            <span class="admin-search"><UiIcon Name="search" /><input type="search" name="q" maxlength="100" value="@Search" placeholder="Nombre o código" /></span>
+        </label>
+        <div class="toolbar">
+            <button class="button secondary" type="submit"><UiIcon Name="filter" />Filtrar</button>
+            @if (!string.IsNullOrWhiteSpace(Search)) { <a class="button chip" href="/negocios">Limpiar</a> }
+        </div>
+    </form>
+    <div class="catalog admin-catalog">
         @if (_businesses.Length == 0)
         {
-            <p class="card muted">Todavía no hay negocios registrados.</p>
+            <p class="admin-empty">@((string.IsNullOrWhiteSpace(Search)) ? "Todavía no hay negocios registrados." : "No hay negocios que coincidan con la búsqueda.")</p>
         }
         @foreach (var business in _businesses)
         {
-            <article class="list-card">
-                <span class="icon-badge" aria-hidden="true">▤</span>
-                <div class="list-main"><strong>@business.Name</strong><small>@business.Slug · @business.TimeZoneId</small></div>
-                <span class="badge @(AccountsService.CanUse(business) ? "badge-active" : "badge-muted")">@LicenseStatus(business)</span>
-                <div class="business-actions">
-                    <form class="toolbar" action="/api/v1/business/license" method="post">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="id" value="@business.Id" />
-                        <label>Vigente hasta<input type="date" name="licensedThrough" value="@business.LicensedThrough?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" required /></label>
-                        <button class="button chip" type="submit">Guardar vigencia</button>
-                    </form>
-                    <div class="toolbar">
-                        <a class="button chip" href="@($"/personal?businessId={business.Id}")">Gestionar personal</a>
-                        <form action="/api/v1/business/state" method="post">
-                            <AntiforgeryToken />
-                            <input type="hidden" name="id" value="@business.Id" />
-                            <input type="hidden" name="active" value="@(business.IsActive ? "false" : "true")" />
-                            <button class="button chip" type="submit">@(business.IsActive ? "Suspender" : "Habilitar")</button>
-                        </form>
-                    </div>
+            <article class="list-card admin-list-card business-card">
+                <span class="icon-badge"><UiIcon Name="building" /></span>
+                <div class="list-main"><strong>@business.Name</strong><small>@business.Slug</small></div>
+                <div class="list-data"><small>Vigente hasta</small><span>@(business.LicensedThrough?.ToString("dd/MM/yyyy") ?? "Por asignar")</span></div>
+                <span class="badge @LicenseBadge(business)">@LicenseStatus(business)</span>
+                <div class="toolbar admin-row-actions">
+                    <a class="button chip" href="@($"/personal?businessId={business.Id}")"><UiIcon Name="people" />Gestionar personal<span class="sr-only"> de @business.Name</span></a>
+                    <button class="button secondary" type="button" data-dialog-open="business-license" data-id="@business.Id"
+                            data-record="@business.Name" data-through="@business.LicensedThrough?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">
+                        <UiIcon Name="edit" />Vigencia<span class="sr-only"> de @business.Name</span>
+                    </button>
+                    <button class="button @(business.IsActive ? "admin-danger-outline" : "chip")" type="button" data-dialog-open="business-status"
+                            data-id="@business.Id" data-active="@(business.IsActive ? "false" : "true")"
+                            data-submit-label="@(business.IsActive ? "Suspender negocio" : "Habilitar negocio")"
+                            data-prompt="@(business.IsActive
+                                ? $"Se suspenderá el acceso de {business.Name} y sus dispositivos."
+                                : $"Se habilitará {business.Name}. Las estaciones podrán acceder cuando tenga vigencia.")">
+                        <UiIcon Name="@(business.IsActive ? "lock" : "check")" />@(business.IsActive ? "Suspender" : "Habilitar")<span class="sr-only"> @business.Name</span>
+                    </button>
                 </div>
             </article>
         }
-    </section>
-    <section class="card editor">
-        <h2>Nuevo negocio</h2>
-        <form class="form-stack" method="post" action="/api/v1/business/create">
-            <AntiforgeryToken />
-            <label>Nombre del negocio<input name="name" required maxlength="100" /></label>
-            <label>Código de acceso<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,47}" maxlength="48" placeholder="hotel-centro" autocapitalize="none" /></label>
-            <label>Zona horaria<input name="timeZone" required maxlength="100" value="America/Mexico_City" /></label>
-            <label>Vigente hasta<input type="date" name="licensedThrough" required /></label>
-            <fieldset class="form-stack">
+    </div>
+</section>
+
+<AdminDialog Id="business-create" Title="Nuevo negocio" Icon="building" Description="Configura la vigencia y la cuenta que administrará el negocio.">
+    <form action="/api/v1/business/create" method="post" data-admin-form>
+        <AntiforgeryToken />
+        <div class="admin-dialog-body form-stack">
+            <fieldset class="admin-fieldset admin-fields">
+                <legend>Datos del negocio</legend>
+                <label>Nombre del negocio<input name="name" required maxlength="100" autofocus /></label>
+                <label>Código de acceso<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,47}" maxlength="48" placeholder="hotel-centro" autocapitalize="none" /></label>
+                <label>Zona horaria<input name="timeZone" required maxlength="100" value="America/Mexico_City" /></label>
+                <label>Vigente hasta<input type="date" name="licensedThrough" required /></label>
+            </fieldset>
+            <fieldset class="admin-fieldset admin-fields">
                 <legend>Administrador inicial</legend>
-                <label>Nombre completo<input name="administrator" required maxlength="100" /></label>
+                <label class="full-field">Nombre completo<input name="administrator" required maxlength="100" /></label>
                 <label>Usuario<input name="username" required minlength="2" maxlength="32" autocomplete="off" /></label>
                 <label>Contraseña<input name="password" type="password" required minlength="@Accounts.MinimumPasswordLength" maxlength="128" autocomplete="new-password" /></label>
             </fieldset>
-            <button type="submit" class="button primary">Crear negocio</button>
-        </form>
-    </section>
-</div>
+        </div>
+        <DialogActions Label="Crear negocio" Icon="add" />
+    </form>
+</AdminDialog>
+
+<AdminDialog Id="business-license" Title="Editar vigencia" Icon="calendar" Class="admin-dialog-small">
+    <form action="/api/v1/business/license" method="post" data-admin-form>
+        <AntiforgeryToken />
+        <input type="hidden" name="id" data-dialog-value="id" />
+        <div class="admin-dialog-body form-stack">
+            <p class="muted" data-dialog-text="record"></p>
+            <label>Vigente hasta<input name="licensedThrough" type="date" data-dialog-value="through" required autofocus /></label>
+        </div>
+        <DialogActions Label="Guardar vigencia" />
+    </form>
+</AdminDialog>
+
+<AdminDialog Id="business-status" Title="Cambiar acceso del negocio" Icon="lock" Class="admin-dialog-small">
+    <form action="/api/v1/business/state" method="post" data-admin-form>
+        <AntiforgeryToken />
+        <input type="hidden" name="id" data-dialog-value="id" />
+        <input type="hidden" name="active" data-dialog-value="active" />
+        <div class="admin-dialog-body"><p class="compact" data-dialog-text="prompt"></p></div>
+        <DialogActions Label="Confirmar" DynamicLabel="true" />
+    </form>
+</AdminDialog>
+
 @code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
+
     private Business[] _businesses = [];
     private string LicenseStatus(Business business) => !business.IsActive ? "Suspendido" :
         business.LicensedThrough is null ? "Sin vigencia" : AccountsService.CanUse(business) ? "Vigente" : "Vencido";
-    protected override async Task OnInitializedAsync() => _businesses = await Db.Businesses.AsNoTracking().Where(x => !x.IsPlatform)
-        .OrderBy(x => x.Name).ToArrayAsync(Http.HttpContext!.RequestAborted);
+
+    private string LicenseBadge(Business business) => !business.IsActive ? "badge-muted" :
+        AccountsService.CanUse(business) ? "badge-active" : "badge-pending";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var businesses = await Db.Businesses.AsNoTracking().Where(x => !x.IsPlatform)
+            .OrderBy(x => x.Name).ToArrayAsync(Http.HttpContext!.RequestAborted);
+        var search = Search?.Trim();
+        _businesses = string.IsNullOrEmpty(search) ? businesses : businesses.Where(x =>
+            Attendance.Spanish.CompareInfo.IndexOf(x.Name, search, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0 ||
+            x.Slug.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
 }

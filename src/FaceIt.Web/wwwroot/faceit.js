@@ -1,11 +1,12 @@
 
 const page = document.documentElement;
 const themeButton = document.querySelector("[data-theme-toggle]");
+const themeLabel = themeButton?.querySelector("[data-theme-label]") ?? themeButton;
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 function refreshTheme() {
   const dark = page.dataset.theme ? page.dataset.theme === "dark" : systemDark.matches;
   themeButton?.setAttribute("aria-pressed", String(dark));
-  if (themeButton) themeButton.textContent = dark ? "Tema claro" : "Tema oscuro";
+  if (themeLabel) themeLabel.textContent = dark ? "Tema claro" : "Tema oscuro";
 }
 try {
   const saved = localStorage.getItem("faceit-theme");

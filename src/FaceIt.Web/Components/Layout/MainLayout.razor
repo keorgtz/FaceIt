@@ -1,56 +1,85 @@
 @inherits LayoutComponentBase
 @inject IHttpContextAccessor Http
+@inject NavigationManager Navigation
+
 <a class="skip-link" href="#contenido">Ir al contenido</a>
-<header class="topbar">
+<header class="topbar @(IsAdministrator ? "admin-topbar" : "")">
     <div class="frame topbar-inner">
-        <a class="brand" href="@(Http.HttpContext?.User.IsInRole(nameof(WebRole.PlatformAdmin)) == true ? "/negocios" : "/")">
+        <a class="brand" href="@(IsPlatform ? "/negocios" : IsAdministrator ? "/personal" : "/")">
             <img src="/icon-192.png" alt="" width="40" height="40" />
-            <span><strong>Endevour FaceIt</strong><small>Reloj checador · KeorSoft</small></span>
+            <span><strong>Endevour FaceIt</strong><small>@(IsAdministrator ? "Panel administrativo" : "Reloj checador · KeorSoft")</small></span>
         </a>
-        <div class="toolbar">
+        <div class="toolbar admin-session-actions">
             @if (Http.HttpContext?.User.Identity?.AuthenticationType != StationSession.Scheme)
             {
-                <button class="button chip theme-control" type="button" data-theme-toggle aria-pressed="false">Tema oscuro</button>
+                <button class="button chip theme-control" type="button" data-theme-toggle aria-pressed="false">
+                    @if (IsAdministrator) { <UiIcon Name="theme" /> }
+                    <span data-theme-label>Tema oscuro</span>
+                </button>
             }
-            <AuthorizeView Policy="@Accounts.AdminPolicy">
-                <Authorized Context="administrator">
-                    <a class="button chip" href="/mi-cuenta">Mi cuenta</a>
-                    @if (administrator.User.IsInRole(nameof(WebRole.BusinessAdmin)))
-                    {
-                        <form method="post" action="/api/v1/session/lock">
-                            <AntiforgeryToken />
-                            <button class="button chip" type="submit">Bloquear panel</button>
-                        </form>
-                    }
-                    <form method="post" action="/api/v1/session/logout">
+            @if (IsAdministrator)
+            {
+                @if (!IsPlatform)
+                {
+                    <form method="post" action="/api/v1/session/lock">
                         <AntiforgeryToken />
-                        <button class="button chip" type="submit">@(administrator.User.IsInRole(nameof(WebRole.BusinessAdmin)) ? "Desvincular dispositivo" : "Cerrar sesión")</button>
+                        <button class="button secondary" type="submit"><UiIcon Name="lock" />Bloquear panel</button>
                     </form>
-                </Authorized>
-            </AuthorizeView>
+                }
+                <details class="admin-profile">
+                    <summary class="button chip"><UiIcon Name="person" /><span>Cuenta</span><UiIcon Name="down" /></summary>
+                    <div class="admin-profile-panel">
+                        <a href="/mi-cuenta"><UiIcon Name="person" />Mi cuenta</a>
+                        <form method="post" action="/api/v1/session/logout">
+                            <AntiforgeryToken />
+                            <button type="submit"><UiIcon Name="logout" />@(IsPlatform ? "Cerrar sesión" : "Desvincular dispositivo")</button>
+                        </form>
+                    </div>
+                </details>
+            }
         </div>
     </div>
 </header>
-<main id="contenido" class="frame main-content">
-    <AuthorizeView Policy="@Accounts.AdminPolicy">
-        <Authorized Context="session">
-            <nav class="tabs" aria-label="Navegación principal">
-                @if (session.User.IsInRole(nameof(WebRole.PlatformAdmin)))
-                {
-                    <NavLink href="/negocios">Negocios</NavLink>
-                }
-                else
-                {
-                    <NavLink href="/personal">Personal</NavLink>
-                    <NavLink href="/registros">Registros</NavLink>
-                    <NavLink href="/jornadas">Línea de tiempo</NavLink>
-                    <NavLink href="/reportes">Reportes</NavLink>
-                    <NavLink href="/configuracion">Configuración</NavLink>
-                }
-            </nav>
-        </Authorized>
-    </AuthorizeView>
+@if (IsAdministrator)
+{
+    <div class="admin-navigation">
+        <nav class="frame admin-tabs" aria-label="Navegación principal" data-admin-tabs>
+            @foreach (var item in IsPlatform ? PlatformSections : BusinessSections)
+            {
+                <a href="@item.Path" aria-current="@ActivePage(item.Path)"><UiIcon Name="@item.Icon" /><span>@item.Label</span></a>
+            }
+        </nav>
+    </div>
+}
+<main id="contenido" class="frame main-content @(IsAdministrator ? "admin-content" : "")">
     <FlashNotice />
     @Body
 </main>
-<footer class="footer"><div class="frame">Endevour FaceIt <span>· KeorSoft</span></div></footer>
+<footer class="footer @(IsAdministrator ? "admin-footer" : "")"><div class="frame">Endevour FaceIt <span>· KeorSoft</span></div></footer>
+
+@code {
+    private static readonly (string Path, string Label, string Icon)[] PlatformSections = [
+        ("/negocios", "Negocios", "building")
+    ];
+    private static readonly (string Path, string Label, string Icon)[] BusinessSections = [
+        ("/personal", "Personal", "people"),
+        ("/registros", "Registros", "clock"),
+        ("/jornadas", "Línea de tiempo", "calendar"),
+        ("/reportes", "Reportes", "report"),
+        ("/configuracion", "Configuración", "settings")
+    ];
+
+    private bool IsPlatform => Http.HttpContext?.User.IsInRole(nameof(WebRole.PlatformAdmin)) == true;
+    private bool IsAdministrator => IsPlatform || Http.HttpContext?.User.IsInRole(nameof(WebRole.BusinessAdmin)) == true;
+
+    private string? ActivePage(string tab)
+    {
+        var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+        if (current == tab)
+            return "page";
+        if ((current == "/rostro" && tab == "/personal") ||
+            (IsPlatform && tab == "/negocios" && current is "/personal" or "/rostro"))
+            return "location";
+        return null;
+    }
+}

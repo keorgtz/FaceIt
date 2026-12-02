@@ -5,8 +5,10 @@
 @inject IHttpContextAccessor Http
 @inject NavigationManager Navigation
 <PageTitle>@(_recent ? "Registros" : "Reportes") · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>@(_recent ? "Registros de asistencia" : "Reporte de asistencia")</h1><p>@_session?.BusinessName</p></header>
-<form class="card filter-bar" method="get">
+<AdminHeading Title="@(_recent ? "Registros de asistencia" : "Reportes de asistencia")" Description="@_session?.BusinessName" Icon="@(_recent ? "clock" : "report")" />
+<section class="admin-panel admin-filter-panel" aria-labelledby="record-filters">
+    <div class="admin-panel-heading"><span class="icon-badge"><UiIcon Name="filter" /></span><h2 id="record-filters">Filtros de asistencia</h2></div>
+<form class="admin-filters" method="get">
     <label>Desde<input name="from" type="date" value="@_from.ToString("yyyy-MM-dd")" required /></label>
     <label>Hasta<input name="through" type="date" value="@_through.ToString("yyyy-MM-dd")" required /></label>
     <label>Empleado<select name="employee"><option value="">Todos los empleados</option>
@@ -21,33 +23,43 @@
             <option value="@choice.Kind?.ToString()" selected="@(choice.Kind == _movement)">@choice.Label</option>
         }
     </select></label>
-    <button class="button chip" type="submit">Aplicar filtros</button>
+    <div class="toolbar">
+        <button class="button primary" type="submit"><UiIcon Name="filter" />Aplicar filtros</button>
+        <a class="button chip" href="@(_recent ? "/registros" : "/reportes")">Limpiar</a>
+    </div>
 </form>
+</section>
 @if (_failure is { } error)
 {
     <p class="notice error" role="alert">@error</p>
 }
 else
 {
-    <div class="report-actions">
-        <p class="muted">@(_rows.Length == RowLimit + 1 ? $"Primeros {RowLimit} registros" : $"{_rows.Length} registros")</p>
+    <section class="admin-panel" aria-labelledby="movement-list">
+    <div class="admin-panel-heading">
+        <h2 id="movement-list">Movimientos</h2>
+        <span class="badge">@(_rows.Length == RowLimit + 1 ? $"Primeros {RowLimit} registros" : $"{_rows.Length} registros")</span>
         @if (!_recent)
         {
-            <div class="toolbar"><a class="button secondary" href="@ExportLink("pdf")">Exportar PDF</a><a class="button secondary" href="@ExportLink("csv")">Exportar CSV</a></div>
+            <div class="toolbar admin-panel-actions">
+                <a class="button secondary" href="@ExportLink("pdf")"><UiIcon Name="download" />Exportar PDF</a>
+                <a class="button secondary" href="@ExportLink("csv")"><UiIcon Name="download" />Exportar CSV</a>
+            </div>
         }
     </div>
-    <section class="catalog" aria-label="Movimientos">
-        @if (_rows.Length == 0) { <p class="card muted">No hay registros con estos filtros.</p> }
+    <div class="catalog admin-catalog">
+        @if (_rows.Length == 0) { <p class="admin-empty">No hay registros con estos filtros.</p> }
         @foreach (var row in _rows.Take(RowLimit))
         {
-            <article class="list-card record">
-                <span class="icon-badge" aria-hidden="true">@(row.Kind == PunchKind.Entry ? "↪" : "↩")</span>
+            <article class="list-card admin-list-card record">
+                <span class="icon-badge @(row.Kind == PunchKind.Entry ? "tone-positive" : "tone-neutral")"><UiIcon Name="@(row.Kind == PunchKind.Entry ? "entry" : "exit")" /></span>
                 <div class="list-main"><strong>@row.Name</strong><small>@row.Username</small></div>
                 <div class="list-data"><small>Fecha y hora local</small><span>@Attendance.Local(row.OccurredUtc, _session!.TimeZone).ToString("dd/MM/yyyy HH:mm:ss")</span></div>
-                <div class="list-data"><small>Movimiento</small><span>@Attendance.Kind(row.Kind)</span></div>
+                <div class="list-data"><small>Movimiento</small><span class="badge @(row.Kind == PunchKind.Entry ? "badge-active" : "")">@Attendance.Kind(row.Kind)</span></div>
                 <div class="list-data"><small>Método</small><span>@Attendance.Method(row.Method)</span></div>
             </article>
         }
+    </div>
     </section>
 }
 @code {

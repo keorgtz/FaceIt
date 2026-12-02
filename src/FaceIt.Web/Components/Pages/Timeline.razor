@@ -3,8 +3,10 @@
 @inject Attendance AttendanceService
 @inject IHttpContextAccessor Http
 <PageTitle>Línea de tiempo · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Jornadas de empleados</h1><p>@_session?.BusinessName</p></header>
-<form class="card filter-bar" method="get">
+<AdminHeading Title="Jornadas de empleados" Description="@_session?.BusinessName" Icon="calendar" />
+<section class="admin-panel admin-filter-panel" aria-labelledby="schedule-filters">
+    <div class="admin-panel-heading"><span class="icon-badge"><UiIcon Name="filter" /></span><h2 id="schedule-filters">Filtrar jornadas</h2></div>
+<form class="admin-filters" method="get">
     <label>Fecha<input type="date" name="date" value="@_anchor.ToString("yyyy-MM-dd")" required /></label>
     <label>Período<select name="period">
         <option value="week" selected="@(_mode == "week")">Semana</option>
@@ -17,20 +19,29 @@
             <option value="@person.Id" selected="@(person.Id == Employee)">@person.Name (@person.Username)</option>
         }
     </select></label>
-    <button type="submit" class="button chip">Consultar</button>
-    <div class="toolbar period-nav" aria-label="Navegación del período">
-        <a class="button chip" href="@PeriodLink(-1)" aria-label="Período anterior">‹</a>
-        <a class="button chip" href="@PeriodLink(0)">Hoy</a>
-        <a class="button chip" href="@PeriodLink(1)" aria-label="Período siguiente">›</a>
+    <div class="toolbar">
+        <button type="submit" class="button primary"><UiIcon Name="filter" />Consultar</button>
     </div>
 </form>
+</section>
 @if (_failure is { } error)
 {
     <p class="notice error" role="alert">@error</p>
 }
 else
 {
-    <p class="muted timeline-summary">@_start.ToString("dd MMM yyyy", Attendance.Spanish) – @_start.AddDays(_count - 1).ToString("dd MMM yyyy", Attendance.Spanish) · Total cerrado @Hours(_schedule.SelectMany(row => row.Days).Sum(day => day.Worked.Ticks))</p>
+    <section class="admin-panel admin-schedule" aria-labelledby="schedule-grid">
+    <div class="admin-panel-heading">
+        <div>
+            <h2 id="schedule-grid">@_start.ToString("dd MMM yyyy", Attendance.Spanish) – @_start.AddDays(_count - 1).ToString("dd MMM yyyy", Attendance.Spanish)</h2>
+            <small>Total cerrado @Hours(_schedule.SelectMany(row => row.Days).Sum(day => day.Worked.Ticks))</small>
+        </div>
+        <nav class="toolbar admin-panel-actions" aria-label="Navegación del período">
+            <a class="button chip icon-button" href="@PeriodLink(-1)" aria-label="Período anterior"><UiIcon Name="previous" /></a>
+            <a class="button chip" href="@PeriodLink(0)">Hoy</a>
+            <a class="button chip icon-button" href="@PeriodLink(1)" aria-label="Período siguiente"><UiIcon Name="next" /></a>
+        </nav>
+    </div>
     <div class="gantt-shell" role="region" tabindex="0" aria-label="Línea de tiempo de asistencia">
         <div class="gantt" style="@($"--days:{_count}")">
             <div class="gantt-row gantt-header">
@@ -62,12 +73,16 @@ else
             }
         </div>
     </div>
-    <section class="catalog timeline-details" aria-label="Detalle de jornadas">
+    </section>
+    <section class="admin-panel timeline-details" aria-labelledby="schedule-details">
+        <div class="admin-panel-heading"><h2 id="schedule-details">Detalle de jornadas</h2></div>
+        <div class="catalog admin-catalog">
         @foreach (var employee in _schedule)
         {
             @foreach (var day in employee.Days.Where(x => x.Segments.Count > 0 || x.UnmatchedExits.Count > 0))
             {
-                <article class="list-card" id="@($"shift-{employee.Staff.Id}-{day.Date:yyyyMMdd}")">
+                <article class="list-card admin-list-card" id="@($"shift-{employee.Staff.Id}-{day.Date:yyyyMMdd}")">
+                    <span class="icon-badge"><UiIcon Name="clock" /></span>
                     <div class="list-main"><strong>@employee.Staff.Name</strong><small>@day.Date.ToString("ddd dd MMM", Attendance.Spanish)</small></div>
                     <div class="toolbar shift-labels">
                         @foreach (var segment in day.Segments)
@@ -85,8 +100,9 @@ else
         }
         @if (_schedule.All(row => row.Days.All(day => day.Segments.Count == 0 && day.UnmatchedExits.Count == 0)))
         {
-            <p class="muted">Sin registros en este periodo.</p>
+            <p class="admin-empty">Sin registros en este periodo.</p>
         }
+        </div>
     </section>
 }
 @code {

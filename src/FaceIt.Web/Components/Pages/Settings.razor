@@ -2,28 +2,56 @@
 @attribute [Authorize(Policy = Accounts.ManagePolicy)]
 @inject FaceItDb Db
 @inject IHttpContextAccessor Http
+
 <PageTitle>Configuración · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Configuración</h1><p>Preferencias de asistencia y reconocimiento del negocio.</p></header>
 @if (_business is { } business)
 {
-    <section class="card narrow">
-        <h2>Estación</h2>
-        <form class="form-stack" action="/api/v1/business/settings" method="post">
+    <AdminHeading Title="Configuración" Description="@business.Name" Icon="settings">
+        <button class="button primary" type="button" data-dialog-open="business-settings"><UiIcon Name="edit" />Editar configuración</button>
+    </AdminHeading>
+    <div class="admin-settings-grid">
+        <section class="admin-panel admin-setting">
+            <div class="admin-panel-heading"><span class="icon-badge"><UiIcon Name="building" /></span><h2>Datos del negocio</h2></div>
+            <dl class="admin-setting-values">
+                <div><dt>Nombre del negocio</dt><dd>@business.Name</dd></div>
+                <div><dt>Zona horaria</dt><dd>@business.TimeZoneId</dd></div>
+            </dl>
+        </section>
+        <section class="admin-panel admin-setting">
+            <div class="admin-panel-heading"><span class="icon-badge tone-neutral"><UiIcon Name="face" /></span><h2>Reconocimiento facial</h2></div>
+            <dl class="admin-setting-values">
+                <div><dt>Cámara</dt><dd><span class="badge @(business.FaceEnabled ? "badge-active" : "badge-muted")">@(business.FaceEnabled ? "Habilitada" : "Deshabilitada")</span></dd></div>
+                <div><dt>Similitud mínima</dt><dd>@Threshold</dd></div>
+            </dl>
+        </section>
+    </div>
+
+    <AdminDialog Id="business-settings" Title="Editar configuración" Icon="settings">
+        <form action="/api/v1/business/settings" method="post" data-admin-form>
             <AntiforgeryToken />
-            <label>Nombre del negocio<input name="name" required maxlength="100" value="@business.Name" /></label>
-            <label>Zona horaria<input name="timeZone" required maxlength="100" value="@business.TimeZoneId" /></label>
-            <hr />
-            <h2>Reconocimiento facial</h2>
-            <label class="check-label"><input type="checkbox" name="faceEnabled" value="true" checked="@business.FaceEnabled" /> Habilitar reconocimiento por cámara</label>
-            <label>Similitud mínima<input type="number" name="threshold" min="0.35" max="0.85" step="0.01" required
-                 value="@business.FaceThreshold.ToString("0.00", CultureInfo.InvariantCulture)" aria-describedby="threshold-help" /></label>
-            <small class="muted" id="threshold-help">Un valor alto exige mayor coincidencia. El reconocimiento se ejecuta en el servidor con CPU.</small>
-            <button class="button primary" type="submit">Guardar configuración</button>
+            <div class="admin-dialog-body form-stack">
+                <fieldset class="admin-fieldset admin-fields">
+                    <legend>Datos del negocio</legend>
+                    <label>Nombre del negocio<input name="name" required maxlength="100" value="@business.Name" autofocus /></label>
+                    <label>Zona horaria<input name="timeZone" required maxlength="100" value="@business.TimeZoneId" /></label>
+                </fieldset>
+                <fieldset class="admin-fieldset admin-fields">
+                    <legend>Reconocimiento facial</legend>
+                    <label class="check-label full-field"><input type="checkbox" name="faceEnabled" value="true" checked="@business.FaceEnabled" />Habilitar reconocimiento por cámara</label>
+                    <label class="full-field">Similitud mínima<input type="number" name="threshold" min="0.35" max="0.85" step="0.01" required
+                         value="@Threshold" aria-describedby="threshold-help" /></label>
+                    <small class="full-field" id="threshold-help">Un valor alto exige mayor coincidencia. El reconocimiento se procesa en el servidor con CPU.</small>
+                </fieldset>
+            </div>
+            <DialogActions Label="Guardar configuración" />
         </form>
-    </section>
+    </AdminDialog>
 }
+
 @code {
     private Business? _business;
+    private string Threshold => _business?.FaceThreshold.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
+
     protected override async Task OnInitializedAsync()
     {
         var context = Http.HttpContext!;

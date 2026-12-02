@@ -5,25 +5,36 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Registro facial · Endevour FaceIt</PageTitle>
-<header class="page-heading"><h1>Registro facial</h1><p>@_name</p></header>
-<section class="card narrow">
+<AdminHeading Title="Registro facial" Description="@_name" Icon="face">
+    <a class="button secondary" href="@_staffPage"><UiIcon Name="back" />Volver a Personal</a>
+</AdminHeading>
+<section class="admin-panel admin-setting admin-single-panel">
+    <div class="admin-panel-heading"><span class="icon-badge tone-neutral"><UiIcon Name="face" /></span><h2>Identificación por cámara</h2></div>
     @if (_enabled)
     {
-        <h2>@(_registered ? "Actualizar rostro" : "Registrar rostro")</h2>
-        <p class="muted">Coloca a la persona frente a la cámara. FaceIt guarda su plantilla facial cifrada.</p>
-        <form class="form-stack" action="@_action" method="post" data-face-enroll>
-            <AntiforgeryToken />
-            <input type="hidden" name="id" value="@_id" />
-            <label>Confirma tu contraseña de administrador<input type="password" name="password" autocomplete="current-password" required maxlength="128" /></label>
-            <CameraPanel Action="Guardar rostro" />
-        </form>
+        <div class="admin-panel-footer">
+            <button class="button primary" type="button" data-dialog-open="staff-enrollment"><UiIcon Name="face" />@(_registered ? "Actualizar rostro" : "Registrar rostro")</button>
+        </div>
     }
     else
     {
-        <p>El negocio desactivó el reconocimiento facial.</p>
+        <p class="admin-empty">El negocio desactivó el reconocimiento facial.</p>
     }
-    <a class="button secondary" href="@_staffPage">Volver a Personal</a>
 </section>
+@if (_enabled)
+{
+    <AdminDialog Id="staff-enrollment" Title="@(_registered ? "Actualizar rostro" : "Registrar rostro")" Icon="face" Description="@_name" AutoOpen="true">
+        <form action="@_action" method="post" data-face-enroll>
+            <AntiforgeryToken />
+            <input type="hidden" name="id" value="@_id" />
+            <div class="admin-dialog-body form-stack">
+                <p class="muted">Coloca a la persona frente a la cámara. FaceIt guarda su plantilla facial cifrada.</p>
+                <label>Confirma tu contraseña de administrador<input type="password" name="password" autocomplete="current-password" required maxlength="128" autofocus /></label>
+                <CameraPanel Action="Guardar rostro" />
+            </div>
+        </form>
+    </AdminDialog>
+}
 
 @code {
     [SupplyParameterFromQuery(Name = "id")] public int? AccountId { get; set; }
